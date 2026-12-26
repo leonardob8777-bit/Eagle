@@ -81,6 +81,20 @@ precondition(!EagleSpringBoardEffectIdentity.supportsRenderer(
     OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 2)))
 precondition(!EagleSpringBoardEffectIdentity.supportsRenderer(
     OperatingSystemVersion(majorVersion: 26, minorVersion: 1, patchVersion: 0)))
+let ios27 = OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 0)
+precondition(!EagleSpringBoardEffectIdentity.supportsRenderer(ios27))
+let terminusContext = EagleAccessContext(
+    version: ios27, machine: "iPhone12,8", systemBuild: "24B156"
+)
+let terminus = EagleProviderFeatureAdmission.assess(
+    context: terminusContext,
+    route: EagleAccessRoute(engineID: "terminus", scope: .kernelStageOnly),
+    fullPrepareBackendRegistered: false
+)
+precondition(terminus.provider == .terminus && terminus.canRunKernelCheck)
+precondition(!terminus.canStartFullPrepare)
+precondition(!terminus.admits(.remoteCallCustomizer,
+    readyCapabilities: [.exploit, .remoteCall]))
 #if EAGLE_A18_PREPARE_LAB
 check(OperatingSystemVersion(majorVersion: 18, minorVersion: 5, patchVersion: 0),
       "iPhone17,3", "kernel-stage-only [iphone17,3-ios18.5.kernel-stage-lab]", build: "22F76")
@@ -101,6 +115,10 @@ with tempfile.TemporaryDirectory(prefix="eagle-prepare-description-") as directo
             str(ROOT / app_source_path("funcs/isunsupported.swift")),
             str(ROOT / app_source_path("EagleCore/Features/EaglePrepareSupportDescription.swift")),
             str(ROOT / app_source_path("EagleCore/Features/EagleSpringBoardEffectIdentity.swift")),
+            str(ROOT / app_source_path("EagleCore/Access/EagleAccessRoute.swift")),
+            str(ROOT / app_source_path("EagleCore/Access/EagleTerminusProfile.swift")),
+            str(ROOT / app_source_path("config/EagleFeatureProfile.swift")),
+            str(ROOT / app_source_path("EagleCore/Features/EagleProviderFeatureAdmission.swift")),
             str(source), "-o", str(binary),
         ], check=True, timeout=60)
         subprocess.run([str(binary)], check=True, timeout=20)
@@ -108,15 +126,13 @@ with tempfile.TemporaryDirectory(prefix="eagle-prepare-description-") as directo
 snapshot = (ROOT / app_source_path("classes/EagleSupportSnapshot.swift")).read_text()
 diagnostic = (ROOT / app_source_path("classes/EaglePrepareDiagnostics.swift")).read_text()
 center = (ROOT / app_source_path("views/new/EagleCompatibilityCenterView.swift")).read_text()
-assert "EaglePrepareSupportDescription.text(" in snapshot
-assert "operatingSystem, surface: .dock, modelIdentifier: island.modelIdentifier" in snapshot
-assert "operatingSystem, surface: .island, modelIdentifier: island.modelIdentifier" in snapshot
-assert '"Dock renderer: \\(dockRenderer)"' in snapshot
-assert '"Island renderer: \\(islandRenderer)"' in snapshot
-assert "candidate admitted; live host and visible effect not checked" in snapshot
-assert "EaglePrepareSupportDescription.text(support, simulator: isSimulator)" in diagnostic
-assert "case .possible:\n            return support.allowsPrepare" in center
-assert "support.allowsPrepare && !island.isSimulator" in center
+assert "Selected access route: \\(accessRoute)" in snapshot
+assert "Legacy Prepare support: \\(prepareSupport)" in snapshot
+assert "Selected access route: \\(EagleSupportSnapshot.accessRouteText(" in diagnostic
+assert "Legacy Prepare support: \\(EaglePrepareSupportDescription.text(" in diagnostic
+assert "EagleProviderFeatureAdmission.assess(" in center
+assert "providerAdmission.canStartFullPrepare && !island.isSimulator" in center
+assert "features.terminusIntegrationPending = providerAdmission.provider == .terminus" in center
 assert "prepareAllowed: prepareAllowedOnDevice" in center
 assert "dockEffectsSupportedOS: EagleSpringBoardEffectIdentity.supportsRenderer(" in center
 assert "islandEffectsSupportedOS: EagleSpringBoardEffectIdentity.supportsRenderer(" in center
@@ -125,5 +141,4 @@ assert "passcodeReady: !simulator && passcodeAccess.isReady" in center
 assert "walletMutationReady: !simulator && walletAccess.canMutate" in center
 assert "canAttemptWallpaperInstallation: !simulator" in center
 assert "if island.isSimulator {\n            return EagleLocalization.text(en: \"Prepare unavailable\"" in center
-assert "if !prepareAllowedOnDevice { return .red }" in center
-print("PASS: snapshot, diagnostic report and Compatibility Center use admission-aware labels")
+print("PASS: report and Compatibility Center show selected provider and its actual scope")

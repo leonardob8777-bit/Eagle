@@ -64,6 +64,21 @@ fi
 
 "$VERIFY_TERMINUS_JOURNAL_SCRIPT"
 
+python3 "$PROJECT_ROOT/scripts/verify_prepare_native_lease_handoff.py"
+python3 "$PROJECT_ROOT/scripts/verify_terminus_kernel_session_lease.py"
+python3 "$PROJECT_ROOT/scripts/verify_terminus_feature_admission.py"
+python3 "$PROJECT_ROOT/scripts/verify_terminus_unprofiled_gate.py"
+python3 "$PROJECT_ROOT/scripts/verify_terminus_vfs_boundary.py"
+zsh "$PROJECT_ROOT/scripts/verify_terminus_sandbox_boundary.sh"
+python3 "$PROJECT_ROOT/scripts/verify_terminus_kernelcache_export.py"
+zsh "$PROJECT_ROOT/scripts/verify_terminus_springboard_preflight.sh"
+zsh "$PROJECT_ROOT/scripts/verify_terminus_atomic_read.sh"
+zsh "$PROJECT_ROOT/scripts/verify_terminus_self_identity.sh"
+zsh "$PROJECT_ROOT/scripts/verify_terminus_remote_quarantine.sh"
+zsh "$PROJECT_ROOT/scripts/verify_terminus_remote_budget.sh"
+zsh "$PROJECT_ROOT/scripts/verify_terminus_remote_journal.sh"
+zsh "$PROJECT_ROOT/scripts/verify_terminus_duo_transfer.sh"
+
 if [ ! -x "$VERIFY_POINTER_GUARDS_SCRIPT" ]; then
   echo "ERROR: kernel pointer verifier is missing or not executable: $VERIFY_POINTER_GUARDS_SCRIPT" >&2
   exit 1

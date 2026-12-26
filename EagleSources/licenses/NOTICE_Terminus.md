@@ -20,7 +20,18 @@ licenses in `LICENSE_Terminus_libgrabkernel2_MIT.txt` and
 original license texts under distinct bundle names. Dependency provenance
 remains in `EagleSources/Terminus/third_party/README.md`.
 
-This import keeps the upstream native code and resources at the pinned commit,
+The adapted `EagleSources/TerminusRemote/EagleTerminusLegacyRCCompat.{h,m}`
+and `EagleTerminusLegacyRemoteSession.{h,m}` derive from Terminus
+`demo/app/rc_compat.{h,m}` and `demo/app/remotecall.m` at the same commit.
+They remain covered by Terminus's GPL-3.0 notice. Eagle's
+`EagleTerminusAtomicRead.{h,c}` and SpringBoard preflight are separate
+integration helpers and do not declare an Eagle effect ready.
+`EagleTerminusDuoTransfer.{h,c}` adapts the fixed 80-byte `setjmp` spill
+sequence in `demo/app/remotecall/duo_milestone.m:8992-9014` into a bounded,
+read-back-checked transfer helper. It has no live Duo transaction owner and
+also does not declare an Eagle effect ready.
+
+The import under `EagleSources/Terminus` keeps upstream native code and resources at the pinned commit,
 except three local `utils.h` include paths in libgrabkernel2 that explicitly
 select its own header instead of Eagle's same-named header, and a documented
 opaque-buffer SDK compatibility change in `krw.m` (see

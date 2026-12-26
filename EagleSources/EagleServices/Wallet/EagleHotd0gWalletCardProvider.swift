@@ -197,12 +197,22 @@ nonisolated enum EagleHotd0gWalletCardProvider {
         return access
     }
 
-    /// Route selection happens once before views capture `live`. Existing
-    /// DarkSword-supported releases keep their current Card implementation.
+    /// Route selection happens once before views capture `live`. Card may use
+    /// Eagle's legacy file path only when the selected provider has a full
+    /// Prepare engine; a kernel-only profile does not grant file access.
     @MainActor
     static func selectLive() -> EagleWalletCardAccess {
-        eagleSupportAssessment().allowsPrepare
-            ? .legacy(manager: EagleAccessManager.shared) : make()
+        let context = EagleAccessContext(
+            version: ProcessInfo.processInfo.operatingSystemVersion,
+            machine: devicemachine(),
+            systemBuild: eagleSystemBuild()
+        )
+        guard let route = EagleAccessComposition.select(for: context),
+              route.scope == .fullPrepare,
+              EaglePrepareEngineRegistry.make(for: route) != nil else {
+            return make()
+        }
+        return .legacy(manager: EagleAccessManager.shared)
     }
 
     nonisolated static func probe(

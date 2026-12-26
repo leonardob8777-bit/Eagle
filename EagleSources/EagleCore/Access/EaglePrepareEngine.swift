@@ -51,6 +51,21 @@ nonisolated protocol EaglePrepareEngine: EagleVFSReadAccess, EagleVFSWriteAccess
     func verifySandbox(returnCode: Int32) -> Bool
 }
 
+/// Opt-in for engines whose kernel transport must remain registered after
+/// native entry. Called once after the Prepare worker unbinds, while the
+/// exclusive native token still blocks concurrent operations. On `false`,
+/// clean pending native state and finish the token without publishing a
+/// session. An uncertain cleanup must poison the native gate and return false.
+/// DarkSword does not implement this hook and keeps its existing lease path.
+nonisolated protocol EaglePrepareNativeLeaseHandoff: Sendable {
+    /// Enter only when the given token belongs to the bound Prepare worker.
+    /// This avoids acquiring a second exclusive lease inside enterNative().
+    func enterNative(underPrepareLease token: UInt64) -> Int32
+    func finishNativePrepareLease(
+        _ token: UInt64, publishVerifiedPrimitive: Bool
+    ) -> Bool
+}
+
 extension EaglePrepareEngine {
     nonisolated var filePermissions: (any EagleFilePermissionsAccess)? { nil }
     nonisolated var aslrControl: (any EagleASLRControl)? { nil }

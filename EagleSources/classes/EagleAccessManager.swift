@@ -231,7 +231,12 @@ final class EagleAccessManager: ObservableObject {
         }
         EaglePrepareStartCoordinator().start(
             admission: remoteCallAdmission, store: remoteSessions,
-            host: self, onAdmitted: { offsets_init(); return true }
+            host: self, onAdmitted: { route in
+                if route.engineID == EagleLegacyDarkSwordRoute.engineID {
+                    offsets_init()
+                }
+                return true
+            }
         ) { result in
             EagleKernelCacheOperation.finish(cacheReservation)
             completion?(result)
@@ -249,7 +254,7 @@ final class EagleAccessManager: ObservableObject {
         }
         EaglePrepareStartCoordinator().start(
             admission: remoteCallAdmission, store: remoteSessions,
-            host: self, onAdmitted: onAdmitted
+            host: self, onAdmitted: { _ in onAdmitted() }
         ) { result in
             EagleKernelCacheOperation.finish(cacheReservation)
             completion?(result)

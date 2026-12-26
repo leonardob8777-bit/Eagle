@@ -19,18 +19,42 @@ struct EagleCompatibilityCenterView: View {
         eagleSupportAssessment()
     }
 
+    private var providerAdmission: EagleProviderFeatureAdmission {
+        let context = EagleAccessContext(
+            version: ProcessInfo.processInfo.operatingSystemVersion,
+            machine: island.modelIdentifier,
+            systemBuild: eagleSystemBuild()
+        )
+        let route = EagleAccessComposition.select(for: context)
+        return EagleProviderFeatureAdmission.assess(
+            context: context,
+            route: route,
+            fullPrepareBackendRegistered: route.map {
+                EaglePrepareEngineRegistry.make(for: $0) != nil
+            } ?? false
+        )
+    }
+
     private var island: EagleDynamicIslandCompatibility {
         .current
     }
 
+    private var islandCandidate: EagleProviderFeatureAdmission.IslandCandidate {
+        providerAdmission.islandCandidate(
+            hardware: EagleProviderFeatureAdmission.IslandHardware(
+                rawValue: island.availability.rawValue
+            ) ?? .unknown
+        )
+    }
+
     private var prepareAllowedOnDevice: Bool {
-        support.allowsPrepare && !island.isSimulator
+        providerAdmission.canStartFullPrepare && !island.isSimulator
     }
 
     private var featureAvailability: EagleCompatibilityFeatures {
         let simulator = island.isSimulator
         let experimentalWallpapers = !simulator && EagleWallpaperGalleryAccess.showsExperimentalInstallation
-        return EagleCompatibilityFeatures(
+        var features = EagleCompatibilityFeatures(
             prepareAllowed: prepareAllowedOnDevice,
             effectsReady: !simulator && accessManager.dsready,
             dockEffectsSupportedOS: EagleSpringBoardEffectIdentity.supportsRenderer(
@@ -50,6 +74,9 @@ struct EagleCompatibilityCenterView: View {
             canAttemptWallpaperInstallation: !simulator && !experimentalWallpapers &&
                 EagleWallpaperGalleryAccess.live.canAttemptInstallation()
         )
+        features.terminusIntegrationPending = providerAdmission.provider == .terminus
+        features.islandHardwareAbsent = island.availability == .unsupported
+        return features
     }
 
     var body: some View {
@@ -112,12 +139,29 @@ struct EagleCompatibilityCenterView: View {
                     value: supportTitle, color: supportColor
                 )
                 Text(EagleLocalization.text(
-                    en: support.message(spanish: false),
-                    es: support.message(spanish: true)
+                    en: prepareMessage(spanish: false),
+                    es: prepareMessage(spanish: true)
                 ))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .padding(.bottom, 6)
+            }
+            if providerAdmission.provider == .terminus {
+                VStack(alignment: .leading, spacing: 4) {
+                    EagleStatusCell(
+                        title: EagleLocalization.text(
+                            en: "Island route evidence", es: "Evidencia de ruta Island"
+                        ),
+                        value: islandCandidateTitle,
+                        color: islandCandidate == .noIslandHardware ? .secondary : .orange
+                    )
+                    Text(EagleLocalization.text(
+                        en: "This describes hardware and upstream Terminus data only. Eagle's iOS 27 renderer and live SpringBoard result still need verification before Apply.",
+                        es: "Esto describe solo el hardware y los datos de Terminus. El motor visual de Eagle en iOS 27 y el resultado real de SpringBoard aún requieren verificación antes de Aplicar."
+                    ))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                }
             }
         }
     }
@@ -385,6 +429,8 @@ struct EagleCompatibilityCenterView: View {
             return EagleLocalization.text(en: "Device testing pending", es: "Prueba en dispositivo pendiente")
         case .experimentalPaused:
             return EagleLocalization.text(en: "Import and Restore paused", es: "Importar y Restaurar en pausa")
+        case .nativeIntegrationPending:
+            return EagleLocalization.text(en: "Native integration pending", es: "Integración nativa pendiente")
         }
     }
 
@@ -407,6 +453,16 @@ struct EagleCompatibilityCenterView: View {
         if island.isSimulator {
             return EagleLocalization.text(en: "Prepare unavailable", es: "Preparar no disponible")
         }
+        if providerAdmission.provider == .terminus {
+            if providerAdmission.canStartFullPrepare {
+                return EagleLocalization.text(en: "Terminus experimental", es: "Terminus experimental")
+            }
+            return providerAdmission.canRunKernelCheck
+                ? (providerAdmission.terminusProfile == nil
+                    ? EagleLocalization.text(en: "Terminus diagnosis", es: "Diagnóstico Terminus")
+                    : EagleLocalization.text(en: "Terminus kernel check", es: "Prueba de kernel Terminus"))
+                : EagleLocalization.text(en: "Terminus profile only", es: "Solo perfil Terminus")
+        }
         switch support.status {
         case .supported:
             return EagleLocalization.text(en: "Supported", es: "Compatible")
@@ -424,12 +480,50 @@ struct EagleCompatibilityCenterView: View {
     }
 
     private var supportColor: Color {
+        if providerAdmission.provider == .terminus && !island.isSimulator { return .orange }
         if !prepareAllowedOnDevice { return .red }
         switch support.status {
         case .supported: return .green
         case .testedNeedsMoreTesting, .possible: return .orange
         case .unsupported: return .red
         }
+    }
+
+    private func prepareMessage(spanish: Bool) -> String {
+        if providerAdmission.provider == .terminus,
+           providerAdmission.terminusProfile == nil {
+            let target = "\(island.modelIdentifier) / \(eagleSystemBuild() ?? "build unknown")"
+            if providerAdmission.canStartFullPrepare {
+                return spanish
+                    ? "Terminus puede intentar Preparar en \(target) sin un perfil upstream exacto. Cada función comprobará por separado su acceso, aplicación y restauración."
+                    : "Terminus can attempt Prepare on \(target) without an exact upstream profile. Each feature checks its own access, Apply and Restore separately."
+            }
+            return spanish
+                ? "Puedes ejecutar el diagnóstico Terminus en \(target), aunque no hay un perfil upstream exacto. El motor registrará su resultado o rechazo para el reporte; Preparar y las funciones de Eagle siguen sin habilitarse."
+                : "You can run Terminus diagnosis on \(target) without an exact upstream profile. The engine records its result or rejection for the report; Prepare and Eagle features remain unavailable."
+        }
+        guard let profile = providerAdmission.terminusProfile else {
+            return support.message(spanish: spanish)
+        }
+        let target = "\(profile.machine) / \(profile.systemBuild)"
+        if providerAdmission.canStartFullPrepare {
+            return spanish
+                ? "Terminus tiene un perfil exacto para \(target). Preparar está disponible como intento; cada función comprueba por separado su acceso, aplicación y restauración."
+                : "Terminus has an exact profile for \(target). Prepare is available as an attempt; each feature checks its own access, Apply and Restore separately."
+        }
+        if providerAdmission.canRunKernelCheck {
+            if !profile.supportsMappedKernelIO {
+                return spanish
+                    ? "Terminus tiene un perfil exacto para \(target). La prueba aislada está disponible, pero el perfil no publica lectura y escritura de kernel mapeadas; ninguna función de Eagle queda habilitada."
+                    : "Terminus has an exact profile for \(target). The isolated check is available, but this profile does not publish mapped kernel read and write; no Eagle feature is enabled."
+            }
+            return spanish
+                ? "Terminus tiene un perfil exacto para \(target). Solo está disponible la prueba aislada del kernel; aún no habilita las funciones de Eagle."
+                : "Terminus has an exact profile for \(target). Only the isolated kernel check is available; it does not enable Eagle features yet."
+        }
+        return spanish
+            ? "Terminus registra \(target), pero este perfil no publica lectura y escritura de kernel mapeadas para la integración actual de Eagle."
+            : "Terminus lists \(target), but this profile does not publish mapped kernel read and write for Eagle's current integration."
     }
 
     private var islandTitle: String {
@@ -440,6 +534,43 @@ struct EagleCompatibilityCenterView: View {
             return EagleLocalization.text(en: "Not present", es: "No presente")
         case .unknown:
             return EagleLocalization.text(en: "Needs verification", es: "Requiere verificación")
+        }
+    }
+
+    private var islandCandidateTitle: String {
+        switch islandCandidate {
+        case .mappedKernelAndSpringBoardDemo:
+            return EagleLocalization.text(
+                en: "Upstream KRW + SpringBoard demo profile",
+                es: "Perfil upstream con KRW y demo SpringBoard"
+            )
+        case .mappedKernelProfile:
+            return EagleLocalization.text(
+                en: "Mapped KRW profile; no SpringBoard demo",
+                es: "Perfil KRW mapeado; sin demo SpringBoard"
+            )
+        case .profileWithoutMappedKernelIO:
+            return EagleLocalization.text(
+                en: "Profile without mapped KRW",
+                es: "Perfil sin KRW mapeado"
+            )
+        case .generalDiagnosis:
+            return EagleLocalization.text(
+                en: "General diagnosis; no exact profile",
+                es: "Diagnóstico general; sin perfil exacto"
+            )
+        case .hardwareUnverified:
+            return EagleLocalization.text(
+                en: "Island hardware needs verification",
+                es: "Hardware Island por verificar"
+            )
+        case .noIslandHardware:
+            return EagleLocalization.text(
+                en: "Island hardware absent",
+                es: "Sin hardware Island"
+            )
+        case .notTerminus:
+            return ""
         }
     }
 

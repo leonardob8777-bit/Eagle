@@ -24,7 +24,7 @@ struct EaglePrepareStartCoordinator {
         admission: EagleRemoteCallAdmission,
         store: EagleRemoteCallSessionStore,
         host: any EaglePrepareStartHost,
-        onAdmitted: () -> Bool = { true },
+        onAdmitted: (EagleAccessRoute) -> Bool = { _ in true },
         completion: ((Bool) -> Void)?
     ) {
         // A previous VFS or sandbox worker still owns native state until its
@@ -47,10 +47,14 @@ struct EaglePrepareStartCoordinator {
         let machine = devicemachine()
         let systemBuild = eagleSystemBuild()?.trimmingCharacters(in: .whitespacesAndNewlines)
         let context = EagleAccessContext(version: version, machine: machine, systemBuild: systemBuild)
-        guard let accessRoute = EagleAccessComposition.select(for: context),
-              let engine = EaglePrepareEngineRegistry.make(for: accessRoute) else {
+        guard let accessRoute = EagleAccessComposition.select(for: context) else {
             let support = eagleSupportAssessment(version: version, machine: machine, systemBuild: systemBuild)
-            globallogger.log("(prepare) blocked before DarkSword: \(support.reason.rawValue)")
+            globallogger.log("(prepare) no access route: \(support.reason.rawValue)")
+            completion?(false)
+            return
+        }
+        guard let engine = EaglePrepareEngineRegistry.make(for: accessRoute) else {
+            globallogger.log("(prepare) \(accessRoute.engineID) route has no full Prepare engine")
             completion?(false)
             return
         }
@@ -72,7 +76,7 @@ struct EaglePrepareStartCoordinator {
 
         // Native admission and route selection must precede writes to the
         // global C offset table, including a rejected or foreign lease.
-        guard onAdmitted() else {
+        guard onAdmitted(accessRoute) else {
             #if !DISABLE_REMOTECALL
             // No old session has been detached and no native worker has been
             // bound yet. Release the lease without poisoning the process.

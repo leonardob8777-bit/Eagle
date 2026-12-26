@@ -5,12 +5,20 @@ import Foundation
 /// performed between native entry and cleanup: an unfinished record therefore
 /// identifies a check that did not report complete cleanup.
 nonisolated enum EagleTerminusAttemptJournal {
+    nonisolated enum Kind: Equatable, Sendable {
+        case kernel
+        case remote
+    }
+
     private struct Attempt: Codable {
         let identifier: String
         let machine: String
         let systemBuild: String
+        let iosVersion: String?
+        let exactProfile: Bool?
         let startedAt: String
         let bootIdentifier: String
+        var stage: String?
         var finishedAt: String?
         var outcome: String?
         var detail: String?
@@ -24,16 +32,53 @@ nonisolated enum EagleTerminusAttemptJournal {
     private static let lock = NSLock()
     private static let maximumBytes = 16 * 1024
     private static let retainedAttempts = 4
-    private static let filename = "last-terminus-attempts.json"
+    private static func filename(for kind: Kind) -> String {
+        switch kind {
+        case .kernel: "last-terminus-attempts.json"
+        case .remote: "last-terminus-remote-attempts.json"
+        }
+    }
 
     /// Returns nil if the checkpoint cannot be persisted. An unreadable old
     /// checkpoint is preserved instead of silently replacing crash evidence.
-    static func begin(profile: EagleTerminusProfile, at directory: URL? = nil) -> String? {
+    static func begin(
+        profile: EagleTerminusProfile,
+        at directory: URL? = nil,
+        kind: Kind = .kernel
+    ) -> String? {
+        begin(machine: profile.machine, systemBuild: profile.systemBuild,
+              iosVersion: nil, exactProfile: true, at: directory, kind: kind)
+    }
+
+    /// Record an iOS 27 diagnostic even when the target is absent from the
+    /// pinned upstream table. The native engine makes its own exact-target
+    /// decision; this checkpoint preserves the device/build and that result.
+    static func begin(
+        context: EagleAccessContext,
+        at directory: URL? = nil,
+        kind: Kind = .kernel
+    ) -> String? {
+        guard context.version.majorVersion == 27 else { return nil }
+        let version = context.version
+        let iosVersion = "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
+        return begin(
+            machine: context.machine,
+            systemBuild: context.systemBuild ?? "unknown",
+            iosVersion: iosVersion,
+            exactProfile: EagleTerminusProfile.resolve(for: context) != nil,
+            at: directory, kind: kind
+        )
+    }
+
+    private static func begin(
+        machine: String, systemBuild: String, iosVersion: String?,
+        exactProfile: Bool, at directory: URL?, kind: Kind
+    ) -> String? {
         lock.lock()
         defer { lock.unlock() }
 
         guard let folder = storageDirectory(override: directory, create: true) else { return nil }
-        let url = folder.appendingPathComponent(filename)
+        let url = folder.appendingPathComponent(filename(for: kind))
         let existing = load(at: url)
         if FileManager.default.fileExists(atPath: url.path), existing == nil {
             return nil
@@ -44,10 +89,15 @@ nonisolated enum EagleTerminusAttemptJournal {
         let identifier = UUID().uuidString
         archive.attempts.append(Attempt(
             identifier: identifier,
-            machine: profile.machine,
-            systemBuild: profile.systemBuild,
+            machine: singleLine(machine, limit: 80).isEmpty
+                ? "unknown" : singleLine(machine, limit: 80),
+            systemBuild: singleLine(systemBuild, limit: 80).isEmpty
+                ? "unknown" : singleLine(systemBuild, limit: 80),
+            iosVersion: iosVersion,
+            exactProfile: exactProfile,
             startedAt: timestamp(),
             bootIdentifier: bootIdentifier(),
+            stage: "started",
             finishedAt: nil,
             outcome: nil,
             detail: nil
@@ -60,15 +110,33 @@ nonisolated enum EagleTerminusAttemptJournal {
 
     /// Call only after native cleanup has returned. An unknown or previously
     /// finished identifier cannot change another attempt's result.
-    static func finish(
-        _ id: String?, outcome: String, detail: String?, at directory: URL? = nil
+    static func mark(
+        _ id: String?, stage: String, at directory: URL? = nil,
+        kind: Kind = .kernel
     ) {
         guard let id else { return }
         lock.lock()
         defer { lock.unlock() }
 
         guard let folder = storageDirectory(override: directory, create: false) else { return }
-        let url = folder.appendingPathComponent(filename)
+        let url = folder.appendingPathComponent(filename(for: kind))
+        guard var archive = load(at: url), archive.schemaVersion == 1,
+              let index = archive.attempts.lastIndex(where: { $0.identifier == id }),
+              archive.attempts[index].finishedAt == nil else { return }
+        archive.attempts[index].stage = singleLine(stage, limit: 80)
+        _ = write(archive, to: url)
+    }
+
+    static func finish(
+        _ id: String?, outcome: String, detail: String?, at directory: URL? = nil,
+        kind: Kind = .kernel
+    ) {
+        guard let id else { return }
+        lock.lock()
+        defer { lock.unlock() }
+
+        guard let folder = storageDirectory(override: directory, create: false) else { return }
+        let url = folder.appendingPathComponent(filename(for: kind))
         guard var archive = load(at: url), archive.schemaVersion == 1,
               let index = archive.attempts.lastIndex(where: { $0.identifier == id }),
               archive.attempts[index].finishedAt == nil else { return }
@@ -81,15 +149,17 @@ nonisolated enum EagleTerminusAttemptJournal {
 
     /// Includes the latest four bounded records so a later retry does not
     /// erase the evidence of an earlier interrupted device attempt.
-    static func latestSummary(at directory: URL? = nil) -> String? {
+    static func latestSummary(
+        at directory: URL? = nil, kind: Kind = .kernel
+    ) -> String? {
         lock.lock()
         defer { lock.unlock() }
 
         guard let folder = storageDirectory(override: directory, create: false) else { return nil }
-        let url = folder.appendingPathComponent(filename)
+        let url = folder.appendingPathComponent(filename(for: kind))
         guard let archive = load(at: url), archive.schemaVersion == 1 else {
             return FileManager.default.fileExists(atPath: url.path)
-                ? "Terminus attempt journal: unreadable; preserve the file for diagnosis"
+                ? "Terminus \(kind == .remote ? "remote" : "kernel") attempt journal: unreadable; preserve the file for diagnosis"
                 : nil
         }
         guard !archive.attempts.isEmpty else { return nil }
@@ -108,25 +178,30 @@ nonisolated enum EagleTerminusAttemptJournal {
             return """
               \(position == 0 ? "latest" : "previous") attempt: \(attempt.identifier)
                 device/build: \(attempt.machine) / \(attempt.systemBuild)
+                iOS: \(attempt.iosVersion ?? "not recorded")
+                upstream exact profile: \(attempt.exactProfile.map { $0 ? "yes" : "no" } ?? "not recorded")
                 started: \(attempt.startedAt)
+                stage: \(attempt.stage ?? "unknown")
                 finished: \(attempt.finishedAt ?? "none")
                 outcome: \(state)
                 detail: \(attempt.detail ?? "none")
             """
         }
-        return "Terminus kernel check checkpoints:\n" + records.joined(separator: "\n")
+        return "Terminus \(kind == .remote ? "remote" : "kernel check") checkpoints:\n" + records.joined(separator: "\n")
     }
 
     /// A crash or failed teardown on this boot must not start another native
     /// session. A reboot changes the kernel state, while preserving the old
     /// checkpoint for the next exported report.
-    static func hasUnfinishedCurrentBoot(at directory: URL? = nil) -> Bool {
+    static func hasUnfinishedCurrentBoot(
+        at directory: URL? = nil, kind: Kind = .kernel
+    ) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         guard let folder = storageDirectory(override: directory, create: false) else {
             return false
         }
-        let url = folder.appendingPathComponent(filename)
+        let url = folder.appendingPathComponent(filename(for: kind))
         guard FileManager.default.fileExists(atPath: url.path) else { return false }
         guard let archive = load(at: url), archive.schemaVersion == 1 else { return true }
         let currentBoot = bootIdentifier()

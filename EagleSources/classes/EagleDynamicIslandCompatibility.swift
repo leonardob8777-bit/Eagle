@@ -21,14 +21,22 @@ struct EagleDynamicIslandCompatibility: Equatable {
 
     /// Known hardware may be previewed in Simulator, but SpringBoard mutation
     /// is intentionally limited to a physical, explicitly supported model and
-    /// an access-engine combination that has not been field-blocked.
+    /// a selected engine with a registered full Prepare backend.
     var canAttemptLiveIslandAura: Bool {
-        availability == .supported &&
-            !isSimulator &&
-            eagleSupportAssessment(
-                version: ProcessInfo.processInfo.operatingSystemVersion,
-                machine: modelIdentifier
-            ).allowsPrepare
+        guard availability == .supported, !isSimulator else { return false }
+        let context = EagleAccessContext(
+            version: ProcessInfo.processInfo.operatingSystemVersion,
+            machine: modelIdentifier,
+            systemBuild: eagleSystemBuild()
+        )
+        let route = EagleAccessComposition.select(for: context)
+        return EagleProviderFeatureAdmission.assess(
+            context: context,
+            route: route,
+            fullPrepareBackendRegistered: route.map {
+                EaglePrepareEngineRegistry.make(for: $0) != nil
+            } ?? false
+        ).canStartFullPrepare
     }
 
     var diagnosticsToken: String {
@@ -103,6 +111,10 @@ struct EagleDynamicIslandCompatibility: Equatable {
         "iPhone17,1", "iPhone17,2", "iPhone17,3", "iPhone17,4",
         // iPhone 17 Pro / 17 Pro Max / 17 / iPhone Air
         "iPhone18,1", "iPhone18,2", "iPhone18,3", "iPhone18,4",
+        // iPhone 18 Pro, regional iPhone 18 Pro Max identifiers, and Duo.
+        // Apple lists Dynamic Island on these models. Eagle host support is
+        // still a separate runtime requirement.
+        "iPhone19,2", "iPhone19,3", "iPhone19,7", "iPhone19,4",
     ]
 
     private static let nonDynamicIslandModels: Set<String> = [

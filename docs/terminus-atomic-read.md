@@ -1,0 +1,11 @@
+# Terminus scalar-call readback experiment
+
+`EagleTerminusAtomicRead` is a bounded target-memory read helper for a future scoped Terminus RemoteCall session. It requires a scalar-call callback that reports transport success separately from the returned `uint64_t`. The existing Terminus demo entry points do not provide this callback to Eagle yet.
+
+The helper allocates scratch in the target, zeros its rounded length, calls target `memcpy(scratch, source, length)`, then calls target `OSAtomicAdd64(0, scratch + offset)` for each aligned word. The returned scalar words reconstruct the bytes in Eagle. All atomic read-modify-write operations touch the writable scratch, so `source` may be read-only. A zero scalar word is ordinary data. The helper stages output locally and copies it to the caller only after all reads and remote `free` report success.
+
+The source address must already be validated as readable. A failed scalar dispatch can leave the exception session uncertain even if a subsequent free reports success; the session owner must quarantine that session. This helper does not discover a target process, validate a VM mapping, open/close an exception session, or grant Eagle renderer capability.
+
+`scripts/verify_terminus_atomic_read.sh` proves the algorithm on macOS arm64 using libSystem's real `OSAtomicAdd64`, including zero words, a const source, bounded output and cleanup paths. It also verifies that the selected iPhoneOS SDK exports `_OSAtomicAdd64` and that the helper compiles for arm64e. It does **not** execute a Terminus exception call in SpringBoard.
+
+The first device proof on each of Terminus's three SpringBoard demo routes should resolve the function in the target shared cache, allocate two 16-byte buffers, write a known nonzero word and a zero word via the demo's `setjmp` spill, copy the first buffer into the second with a remote `memcpy`, then read both words through remote `OSAtomicAdd64(0, ptr)`. Confirm the transport status, both values, target PID and clean exception-session teardown before exposing `remoteRead` to Eagle. The same primitive can read the remote `NSInvocation` return buffer that Eagle's `eagle_main_get_struct` uses for CGRect, after a real session adapter exists.

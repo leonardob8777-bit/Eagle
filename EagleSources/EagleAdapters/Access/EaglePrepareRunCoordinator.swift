@@ -158,7 +158,12 @@ struct EaglePrepareRunCoordinator {
                 stage: .darkSwordRunning,
                 detail: "native exploit entered"
             )
-            let result = engine.enterNative()
+            let result: Int32
+            if let handoff = engine as? any EaglePrepareNativeLeaseHandoff {
+                result = handoff.enterNative(underPrepareLease: nativeLeaseToken)
+            } else {
+                result = engine.enterNative()
+            }
             // Verify the primitive while the native worker still owns Prepare.
             // A new RemoteCall cannot begin between entry and verification.
             let nativeResult = engine.verifyNativeEntry(returnCode: result)
@@ -169,12 +174,19 @@ struct EaglePrepareRunCoordinator {
             DispatchQueue.main.async {
                 guard let host else {
                     #if !DISABLE_REMOTECALL
-                    _ = eagle_rc_lease_finish_prepare(nativeLeaseToken)
+                    let closed = Self.finishNativeLease(
+                        engine: engine, token: nativeLeaseToken,
+                        publishVerifiedPrimitive: false
+                    )
+                    #else
+                    let closed = true
                     #endif
                     EaglePrepareAttemptJournal.finish(
                         attemptID,
                         succeeded: false,
-                        detail: "Prepare host disappeared after native entry"
+                        detail: closed
+                            ? "Prepare host disappeared after native entry"
+                            : "Prepare host disappeared and native lease cleanup was uncertain"
                     )
                     completion?(false)
                     return
@@ -184,7 +196,10 @@ struct EaglePrepareRunCoordinator {
                 // Close the gate in the same main-actor callback that publishes
                 // the result. No observer sees tentative readiness if closure
                 // fails, and this callback cannot be interleaved by UI work.
-                guard eagle_rc_lease_finish_prepare(nativeLeaseToken) else {
+                guard Self.finishNativeLease(
+                    engine: engine, token: nativeLeaseToken,
+                    publishVerifiedPrimitive: nativeResult.primitiveVerified
+                ) else {
                     host.dsrunning = false
                     host.dsfailed = true
                     host.dsprogress = 1.0
@@ -232,5 +247,17 @@ struct EaglePrepareRunCoordinator {
                 completion?(success)
             }
         }
+    }
+
+    nonisolated private static func finishNativeLease(
+        engine: any EaglePrepareEngine, token: UInt64,
+        publishVerifiedPrimitive: Bool
+    ) -> Bool {
+        if let handoff = engine as? any EaglePrepareNativeLeaseHandoff {
+            return handoff.finishNativePrepareLease(
+                token, publishVerifiedPrimitive: publishVerifiedPrimitive
+            )
+        }
+        return eagle_rc_lease_finish_prepare(token)
     }
 }

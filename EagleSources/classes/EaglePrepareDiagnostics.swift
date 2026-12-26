@@ -7,7 +7,7 @@ import Darwin
 ///
 /// A report is assembled only after the user asks for one. Prepare writes one
 /// tiny durable checkpoint only at broad phase boundaries, never while
-/// DarkSword's race is executing.
+/// a native access operation is executing.
 @MainActor
 final class EaglePrepareDiagnostics: ObservableObject {
     static let shared = EaglePrepareDiagnostics()
@@ -27,7 +27,9 @@ final class EaglePrepareDiagnostics: ObservableObject {
         let metadata = Self.metadata()
         let attemptCheckpoint = EaglePrepareAttemptJournal.diagnosticText() + "\n\n" +
             (EagleTerminusAttemptJournal.latestSummary() ??
-             "Terminus kernel check checkpoints: none")
+             "Terminus kernel check checkpoints: none") + "\n\n" +
+            (EagleTerminusAttemptJournal.latestSummary(kind: .remote) ??
+             "Terminus remote checkpoints: none")
         DispatchQueue.global(qos: .utility).async {
             do {
                 let url = try Self.writeReport(
@@ -92,7 +94,7 @@ final class EaglePrepareDiagnostics: ObservableObject {
         Eagle Prepare and Apply Diagnostic
         Generated only after the user requested this report.
         Report creation never starts automatically and adds no live Prepare observer.
-        Prepare updates one small checkpoint only outside DarkSword's race.
+        Prepare updates one small checkpoint only outside native access.
 
         \(metadata)
 
@@ -271,13 +273,32 @@ final class EaglePrepareDiagnostics: ObservableObject {
         )
         let locale = Locale.current.identifier
         let launchContext = islcruntime() ? "LiveContainer" : "native app"
+        let terminusPreflight: String
+        if EagleTerminusProfile.resolve(for: EagleAccessContext(
+            version: os,
+            machine: machine,
+            systemBuild: systemBuild == "unknown" ? nil : systemBuild
+        )) != nil {
+            let observed = EagleTerminusSpringBoardCapturePreflight()
+            terminusPreflight = """
+            Terminus SpringBoard demo route: \(observed.demoRoute.rawValue) (0=none, 1=legacy24B156, 2=duo24A94425, 3=duo24A446)
+            Terminus native lease acquired: \(observed.nativeLeaseAcquired)
+            Terminus kernel session ready at report time: \(observed.kernelSessionReady)
+            Terminus mapped read/write at report time: \(observed.mappedKernelRead)/\(observed.mappedKernelWrite)
+            SpringBoard PID observed at report time: \(observed.observedSpringBoardPID)
+            """
+        } else {
+            terminusPreflight = "Terminus SpringBoard preflight: no exact profile"
+        }
 
         return """
         App: Eagle \(version) (\(build))
         Executable UUID (binary only): \(EagleExecutableIdentity.currentUUID)
         Device: \(machine)
         iOS: \(os.majorVersion).\(os.minorVersion).\(os.patchVersion) (\(systemBuild))
-        Prepare support: \(EaglePrepareSupportDescription.text(support, simulator: isSimulator))
+        Selected access route: \(EagleSupportSnapshot.accessRouteText(version: os, machine: machine, systemBuild: systemBuild == "unknown" ? nil : systemBuild))
+        Legacy Prepare support: \(EaglePrepareSupportDescription.text(support, simulator: isSimulator))
+        \(terminusPreflight)
         \(EagleSupportSnapshot.runtimeText(manager: .shared, version: os, simulator: isSimulator, modelIdentifier: devicemachine()))
         \(EagleHotd0gAccessState.shared.diagnosticText())
         Launch context: \(launchContext)

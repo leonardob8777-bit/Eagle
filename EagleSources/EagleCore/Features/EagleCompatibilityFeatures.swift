@@ -8,6 +8,7 @@ nonisolated struct EagleCompatibilityFeatures {
         case islandUnavailable
         case experimental
         case experimentalPaused
+        case nativeIntegrationPending
     }
 
     let prepareAllowed: Bool
@@ -20,6 +21,8 @@ nonisolated struct EagleCompatibilityFeatures {
     let experimentalWallpapers: Bool
     let wallpaperExperimentPaused: Bool
     let canAttemptWallpaperInstallation: Bool
+    var terminusIntegrationPending = false
+    var islandHardwareAbsent = false
 
     var wallpaperInstallation: Status {
         if experimentalWallpapers {
@@ -29,12 +32,17 @@ nonisolated struct EagleCompatibilityFeatures {
     }
 
     var dockEffects: Status {
-        guard dockEffectsSupportedOS else { return .unsupportedOS }
+        guard dockEffectsSupportedOS else {
+            return terminusIntegrationPending ? .nativeIntegrationPending : .unsupportedOS
+        }
         return prepareStatus(ready: effectsReady)
     }
 
     var islandEffects: Status {
-        guard islandEffectsSupportedOS else { return .unsupportedOS }
+        if islandHardwareAbsent { return .islandUnavailable }
+        guard islandEffectsSupportedOS else {
+            return terminusIntegrationPending ? .nativeIntegrationPending : .unsupportedOS
+        }
         return canApplyIslandOnDevice
             ? prepareStatus(ready: effectsReady) : .islandUnavailable
     }
@@ -42,7 +50,7 @@ nonisolated struct EagleCompatibilityFeatures {
     var auraStudio: Status {
         guard dockEffectsSupportedOS ||
                 (islandEffectsSupportedOS && canApplyIslandOnDevice) else {
-            return .unsupportedOS
+            return terminusIntegrationPending ? .nativeIntegrationPending : .unsupportedOS
         }
         return prepareStatus(ready: effectsReady)
     }
@@ -59,6 +67,7 @@ nonisolated struct EagleCompatibilityFeatures {
         if ready {
             return .checksRequired
         }
-        return prepareAllowed ? .requiresPrepare : .prepareUnavailable
+        if prepareAllowed { return .requiresPrepare }
+        return terminusIntegrationPending ? .nativeIntegrationPending : .prepareUnavailable
     }
 }

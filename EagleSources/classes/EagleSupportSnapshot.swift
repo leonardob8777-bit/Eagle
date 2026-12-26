@@ -30,6 +30,10 @@ enum EagleDeviceIdentity {
         "iPhone17,3": "iPhone 16",
         "iPhone17,4": "iPhone 16 Plus",
         "iPhone17,5": "iPhone 16e",
+        "iPhone19,2": "iPhone 18 Pro",
+        "iPhone19,3": "iPhone 18 Pro Max",
+        "iPhone19,7": "iPhone 18 Pro Max",
+        "iPhone19,4": "iPhone Duo",
     ]
 }
 
@@ -40,6 +44,37 @@ extension EagleDynamicIslandCompatibility {
 }
 
 enum EagleSupportSnapshot {
+    static func accessRouteText(
+        version: OperatingSystemVersion,
+        machine: String,
+        systemBuild: String?
+    ) -> String {
+        let context = EagleAccessContext(
+            version: version, machine: machine, systemBuild: systemBuild
+        )
+        if let route = EagleAccessComposition.select(for: context) {
+            switch route.scope {
+            case .fullPrepare:
+                return "\(route.engineID): full Prepare candidate; live result unverified"
+            case .kernelStageOnly:
+                if route.engineID == EagleTerminusKernelRoute.engineID {
+                    guard let profile = EagleTerminusProfile.resolve(for: context) else {
+                        return "terminus: unprofiled native diagnostic only; Eagle feature access unavailable"
+                    }
+                    if !profile.supportsMappedKernelIO {
+                        return "terminus: profile diagnostics only; mapped kernel read/write unavailable"
+                    }
+                }
+                return "\(route.engineID): kernel stage only; Eagle feature access unavailable"
+            }
+        }
+        if let profile = EagleTerminusProfile.resolve(for: context),
+           !profile.supportsMappedKernelIO {
+            return "terminus: upstream profile present; mapped kernel read/write unavailable"
+        }
+        return "none"
+    }
+
     /// Captures app-owned readiness without entering the native engine or
     /// opening a SpringBoard session. This is useful after a failed Prepare.
     @MainActor
@@ -63,8 +98,25 @@ enum EagleSupportSnapshot {
             prepareStage = "not attempted in this app session"
         }
         let rendererBlock: String?
+        let route = EagleAccessComposition.select(for: EagleAccessContext(
+            version: version,
+            machine: modelIdentifier,
+            systemBuild: sysctlString("kern.osversion")
+        ))
+        let islandEvidence = terminusIslandEvidence(
+            version: version,
+            machine: modelIdentifier,
+            systemBuild: sysctlString("kern.osversion"),
+            hardware: EagleDynamicIslandCompatibility.classify(
+                runtimeMachine: modelIdentifier,
+                modelIdentifier: modelIdentifier,
+                isSimulator: simulator
+            ).availability
+        )
         if simulator {
             rendererBlock = "blocked [simulator]"
+        } else if route?.engineID == EagleTerminusKernelRoute.engineID {
+            rendererBlock = "blocked [Terminus SpringBoard renderer not connected]"
         } else if !(support ?? eagleSupportAssessment()).allowsPrepare {
             rendererBlock = "blocked [Prepare admission]"
         } else {
@@ -83,7 +135,8 @@ enum EagleSupportSnapshot {
                 version, surface: .island, modelIdentifier: modelIdentifier
             ) ? admittedText : "blocked [Island renderer]"
         )
-        return [
+        return ([
+            "Selected access route: \(accessRouteText(version: version, machine: modelIdentifier, systemBuild: sysctlString("kern.osversion")))",
             "Prepare stage: \(prepareStage)",
             "Kernel offset data present (app flag): \(manager.hasOffsets)",
             "Sandbox ready (app flag): \(manager.sbxready)",
@@ -91,7 +144,8 @@ enum EagleSupportSnapshot {
             "Remote call safety locked: \(manager.rcSafetyLocked)",
             "Dock effect: \(dockRenderer)",
             "Island effect: \(islandRenderer)",
-        ].joined(separator: "\n")
+        ] + (islandEvidence.map { ["Terminus Island route evidence: \($0)"] } ?? []))
+            .joined(separator: "\n")
     }
 
     static func makeText(
@@ -119,9 +173,22 @@ enum EagleSupportSnapshot {
         let prepareSupport = EaglePrepareSupportDescription.text(
             support, simulator: island.isSimulator
         )
+        let accessRoute = accessRouteText(
+            version: operatingSystem,
+            machine: island.modelIdentifier,
+            systemBuild: systemBuild == "unknown" ? nil : systemBuild
+        )
+        let islandEvidence = terminusIslandEvidence(
+            version: operatingSystem,
+            machine: island.modelIdentifier,
+            systemBuild: systemBuild == "unknown" ? nil : systemBuild,
+            hardware: island.availability
+        )
         let rendererBlock: String?
         if island.isSimulator {
             rendererBlock = "blocked [simulator]"
+        } else if accessRoute.hasPrefix("terminus:") {
+            rendererBlock = "blocked [Terminus SpringBoard renderer not connected]"
         } else if !support.allowsPrepare {
             rendererBlock = "blocked [Prepare admission]"
         } else {
@@ -141,20 +208,45 @@ enum EagleSupportSnapshot {
             ) ? admittedText : "blocked [Island renderer]"
         )
 
-        return [
+        return ([
             "Eagle Support Snapshot",
             "App: Eagle \(version) (\(build))",
             "Executable UUID (binary only): \(EagleExecutableIdentity.currentUUID)",
             "Device: \(island.displayModel)",
             "iOS: \(systemVersion) (\(systemBuild))",
-            "Prepare support: \(prepareSupport)",
+            "Selected access route: \(accessRoute)",
+            "Legacy Prepare support: \(prepareSupport)",
             "Dock renderer: \(dockRenderer)",
             "Island renderer: \(islandRenderer)",
             "Dynamic Island hardware: \(island.availability.rawValue)",
             "Feature channel: \(channel.rawValue)",
             "Interface language: \(language.rawValue)",
             "Generated: \(timestampFormatter.string(from: date))",
-        ].joined(separator: "\n")
+        ] + (islandEvidence.map { ["Terminus Island route evidence: \($0)"] } ?? []))
+            .joined(separator: "\n")
+    }
+
+    private static func terminusIslandEvidence(
+        version: OperatingSystemVersion,
+        machine: String,
+        systemBuild: String?,
+        hardware: EagleDynamicIslandCompatibility.Availability
+    ) -> String? {
+        let context = EagleAccessContext(
+            version: version, machine: machine, systemBuild: systemBuild
+        )
+        let route = EagleAccessComposition.select(for: context)
+        guard route?.engineID == EagleTerminusKernelRoute.engineID else { return nil }
+        let admission = EagleProviderFeatureAdmission.assess(
+            context: context,
+            route: route,
+            fullPrepareBackendRegistered: false
+        )
+        return admission.islandCandidate(
+            hardware: EagleProviderFeatureAdmission.IslandHardware(
+                rawValue: hardware.rawValue
+            ) ?? .unknown
+        ).rawValue
     }
 
     private static func sysctlString(_ name: String) -> String? {

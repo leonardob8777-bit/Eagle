@@ -398,18 +398,47 @@ private enum VerifyPrepareSupportMatrix {
             failures += 1
             fputs("FAIL: current device must select the existing full DarkSword route\n", stderr)
         }
-        if EagleAccessComposition.select(for: unavailable) != nil {
+        if EagleAccessComposition.select(for: unavailable) !=
+            EagleAccessRoute(engineID: "terminus", scope: .kernelStageOnly) {
             failures += 1
-            fputs("FAIL: unknown iOS 27 builds must not gain an access route\n", stderr)
+            fputs("FAIL: unprofiled physical iOS 27 device needs a diagnostic Terminus route\n", stderr)
+        }
+        for machine in ["arm64", "x86_64", "Mac14,1", "iPhone", "iPad0,1", "iPhone17,0"] {
+            let context = EagleAccessContext(
+                version: .init(majorVersion: 27, minorVersion: 2, patchVersion: 0),
+                machine: machine, systemBuild: "24B115"
+            )
+            if EagleAccessComposition.select(for: context) != nil {
+                failures += 1
+                fputs("FAIL: simulator, Mac or malformed device \(machine) gained a Terminus route\n", stderr)
+            }
+        }
+        for machine in ["iPhone17,1", "iPad99,2", "iPod42,1"] {
+            let context = EagleAccessContext(
+                version: .init(majorVersion: 27, minorVersion: 2, patchVersion: 0),
+                machine: machine, systemBuild: nil
+            )
+            if EagleAccessComposition.select(for: context) !=
+                EagleAccessRoute(engineID: "terminus", scope: .kernelStageOnly) {
+                failures += 1
+                fputs("FAIL: physical iOS 27 device \(machine) missed generic diagnostic route\n", stderr)
+            }
+        }
+        let unknownBuild = EagleAccessContext(
+            version: .init(majorVersion: 27, minorVersion: 3, patchVersion: 0),
+            machine: "iPhone19,4", systemBuild: "24C5037i"
+        )
+        if EagleAccessComposition.select(for: unknownBuild) !=
+            EagleAccessRoute(engineID: "terminus", scope: .kernelStageOnly) {
+            failures += 1
+            fputs("FAIL: known model on an unprofiled iOS 27 build missed diagnostics\n", stderr)
         }
         for profile in EagleTerminusProfile.allCases {
             let context = EagleAccessContext(
                 version: .init(majorVersion: 27, minorVersion: 2, patchVersion: 0),
                 machine: profile.machine, systemBuild: profile.systemBuild
             )
-            let expected = profile.supportsMappedKernelIO
-                ? EagleAccessRoute(engineID: "terminus", scope: .kernelStageOnly)
-                : nil
+            let expected = EagleAccessRoute(engineID: "terminus", scope: .kernelStageOnly)
             if EagleAccessComposition.select(for: context) != expected {
                 failures += 1
                 fputs("FAIL: Terminus route differs for \(profile.machine)/\(profile.systemBuild)\n", stderr)
