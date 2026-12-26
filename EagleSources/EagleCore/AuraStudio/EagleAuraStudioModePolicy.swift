@@ -13,9 +13,9 @@ enum EagleAuraStudioModePolicy {
         case .glow:
             return true
         case .pulse:
-            // Preserve Pulse for Dock and its saved profiles. Island offers
-            // the monochrome Eagle style in its place.
-            return !isIsland() && pulseAllowed()
+            // Keep the raw mode for existing active profiles and Restore,
+            // while removing Pulse from both editors.
+            return false
         case .eagle:
             return isIsland()
         case .solidGlow:
@@ -44,8 +44,8 @@ enum EagleAuraStudioModePolicy {
         allows: (EagleAuraStudioMode) -> Bool
     ) -> EagleAuraStudioMode {
         let stored = EagleAuraStudioMode(rawValue: rawValue) ?? .glow
-        // Only the Island policy admits Eagle. This migrates its editable
-        // draft while leaving Dock and the recorded active profile unchanged.
+        // Island replaces an editable Pulse draft with Eagle. Dock falls back
+        // to Glow; neither path rewrites the recorded active profile.
         if stored == .pulse && allows(.eagle) { return .eagle }
         return allows(stored) ? stored : .glow
     }

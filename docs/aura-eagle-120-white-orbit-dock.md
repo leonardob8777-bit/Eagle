@@ -107,3 +107,11 @@ SHA-256: `08621db1976cf50bdffdf46458b0225b0cdaad28f7beeeb6c83f75964a9dfacc`.
 
 Las pruebas locales no sustituyen la validación física del nuevo efecto
 ni de la geometría del Dock en el iPhone del usuario.
+
+## Respuesta del usuario
+
+Después de recibir la build 120, el usuario confirmó: «está todo bien,
+se aplicaron». Solicitó como siguiente ajuste retirar Pulse del Dock y
+cambiar el hilo largo de Eagle por puntos móviles en todo el contorno.
+Esta respuesta confirma la aplicación de los efectos de esa prueba;
+no se extiende a otros dispositivos, builds o funciones no mencionadas.

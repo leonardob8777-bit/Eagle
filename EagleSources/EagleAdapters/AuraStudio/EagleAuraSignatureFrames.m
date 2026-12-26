@@ -1,6 +1,34 @@
 #import "EagleAuraSignatureFrames.h"
 #include <math.h>
 
+// Travel by arc length around the inset capsule: top, right semicircle,
+// bottom, left semicircle. Circles keep every mark a dot at all phases.
+static CGPoint EagleAuraSignaturePointOnCapsule(CGRect edge, CGFloat distance) {
+    CGFloat radius = edge.size.height / 2;
+    CGFloat straight = edge.size.width - edge.size.height;
+    CGFloat semicircle = (CGFloat)M_PI * radius;
+    CGFloat perimeter = 2 * (straight + semicircle);
+    distance = fmod(distance, perimeter);
+    CGFloat left = CGRectGetMinX(edge) + radius;
+    CGFloat right = CGRectGetMaxX(edge) - radius;
+    CGFloat centerY = CGRectGetMidY(edge);
+    if (distance < straight) {
+        return CGPointMake(left + distance, CGRectGetMinY(edge));
+    }
+    distance -= straight;
+    if (distance < semicircle) {
+        CGFloat angle = -(CGFloat)M_PI_2 + distance / radius;
+        return CGPointMake(right + radius * cos(angle), centerY + radius * sin(angle));
+    }
+    distance -= semicircle;
+    if (distance < straight) {
+        return CGPointMake(right - distance, CGRectGetMaxY(edge));
+    }
+    distance -= straight;
+    CGFloat angle = (CGFloat)M_PI_2 + distance / radius;
+    return CGPointMake(left + radius * cos(angle), centerY + radius * sin(angle));
+}
+
 NSArray<UIImage *> *EagleAuraSignatureFrames(void) {
     static NSArray<UIImage *> *frames;
     static dispatch_once_t once;
@@ -21,19 +49,19 @@ NSArray<UIImage *> *EagleAuraSignatureFrames(void) {
                 CGContextAddPath(cg, body.CGPath);
                 CGContextSetGrayFillColor(cg, 1, 1);
                 CGContextFillPath(cg);
-                CGFloat inset = EAGLE_AURA_SIGNATURE_THREAD_WIDTH / 2;
+                CGFloat diameter = EAGLE_AURA_SIGNATURE_DOT_DIAMETER;
+                CGFloat inset = diameter / 2;
                 CGRect edge = CGRectInset(bounds, inset, inset);
                 CGFloat perimeter = 2 * (edge.size.width - edge.size.height) + (CGFloat)M_PI * edge.size.height;
-                CGFloat dash[] = {perimeter * EAGLE_AURA_SIGNATURE_THREAD_FRACTION,
-                                  perimeter * (1 - EAGLE_AURA_SIGNATURE_THREAD_FRACTION)};
-                CGFloat phase = -perimeter * (CGFloat)index / (CGFloat)EagleAuraSignatureFrameCount;
-                UIBezierPath *thread = [UIBezierPath bezierPathWithRoundedRect:edge cornerRadius:edge.size.height / 2];
-                CGContextAddPath(cg, thread.CGPath);
-                CGContextSetGrayStrokeColor(cg, 0, 1);
-                CGContextSetLineWidth(cg, EAGLE_AURA_SIGNATURE_THREAD_WIDTH);
-                CGContextSetLineCap(cg, kCGLineCapRound);
-                CGContextSetLineDash(cg, phase, dash, 2);
-                CGContextStrokePath(cg);
+                CGFloat spacing = perimeter / (CGFloat)EagleAuraSignatureDotCount;
+                // One spacing, rather than one perimeter, avoids aliasing a
+                // uniform dot pattern back onto itself in every frame.
+                CGFloat phase = spacing * (CGFloat)index / (CGFloat)EagleAuraSignatureFrameCount;
+                CGContextSetGrayFillColor(cg, 0, 1);
+                for (NSUInteger dot = 0; dot < EagleAuraSignatureDotCount; dot++) {
+                    CGPoint center = EagleAuraSignaturePointOnCapsule(edge, spacing * (CGFloat)dot + phase);
+                    CGContextFillEllipseInRect(cg, CGRectMake(center.x - inset, center.y - inset, diameter, diameter));
+                }
                 CGImageRef result = CGBitmapContextCreateImage(cg);
                 if (result) {
                     UIImage *image = [UIImage imageWithCGImage:result scale:EAGLE_AURA_SIGNATURE_SCALE orientation:UIImageOrientationUp];

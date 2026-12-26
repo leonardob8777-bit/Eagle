@@ -80,7 +80,7 @@ def expected_core():
             method = replace_once(method, "policyAllows(stored, for: target)", "allows(stored)")
         methods.append(method)
     source = "import Foundation\n@MainActor\nenum EagleAuraStudioModePolicy {\n" + "\n".join(methods) + "\n}\n"
-    source = replace_once(source, "return pulseAllowed()", "return !isIsland() && pulseAllowed()")
+    source = replace_once(source, "return pulseAllowed()", "return false")
     source = replace_once(source, "        case .rainbow:", "        case .eagle:\n            return isIsland()\n        case .rainbow:")
     source = replace_once(source, "        case .rainbow:", "        case .solidGlow:\n            return !isIsland()\n        case .solidRainbow:\n            return !isIsland() && rainbowAllowed()\n        case .rainbow:")
     source = replace_once(source, "        return allows(stored) ? stored : .glow", "        if stored == .pulse && allows(.eagle) { return .eagle }\n        return allows(stored) ? stored : .glow")
@@ -122,7 +122,7 @@ def main():
         (0, "allows: { policyAllows($0, for: target) }", "allows: { _ in true }"),
         (0, '"eagle.auraStudio.island.mode"', '"eagle.auraStudio.island.modeV2"'),
         (1, "return isIsland() && rainbowAllowed()", "return rainbowAllowed() && isIsland()"),
-        (1, "return !isIsland() && pulseAllowed()", "return pulseAllowed()"),
+        (1, "return false\n        case .eagle:", "return pulseAllowed()\n        case .eagle:"),
         (1, "case .eagle:\n            return isIsland()", "case .eagle:\n            return true"),
         (1, "?? .glow", "?? .rainbow"),
         (1, "return allows(stored) ? stored : .glow", "return stored"),
@@ -137,7 +137,7 @@ def main():
         except AssertionError:
             continue
         raise AssertionError(f"Accepted mutation: {before}")
-    print(f"PASS: legacy policy preserved with Island-only Eagle, full screen reversal; {len(cases)} rejected mutations", flush=True)
+    print(f"PASS: Pulse hidden in both editors with legacy raw mode preserved; Island-only Eagle, full screen reversal; {len(cases)} rejected mutations", flush=True)
     hosts = []
     legacy_methods = originals()
     legacy_methods[0] = replace_once(legacy_methods[0], "        case .rainbow:", "        case .eagle, .solidGlow, .solidRainbow: return false\n        case .rainbow:")

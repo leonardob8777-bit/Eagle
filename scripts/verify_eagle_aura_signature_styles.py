@@ -48,7 +48,7 @@ import Foundation
                     precondition(offered.contains(.eagle) == island)
                     precondition(offered.contains(.solidGlow) == !island)
                     precondition(offered.contains(.solidRainbow) == (!island && rainbow))
-                    precondition(offered.contains(.pulse) == (!island && pulse))
+                    precondition(!offered.contains(.pulse))
                     precondition(offered.contains(.rainbow) == (island && rainbow))
                     precondition(offered.contains(.glow))
                     for raw in [Int.min, Int.max] + Array(-64...128) {
@@ -56,7 +56,7 @@ import Foundation
                         let expected: Int
                         switch raw {
                         case 1: expected = 1
-                        case 2: expected = island ? 37 : (pulse ? 2 : 1)
+                        case 2: expected = island ? 37 : 1
                         case 4: expected = island && rainbow ? 4 : 1
                         case 37: expected = island ? 37 : 1
                         case 38: expected = island ? 1 : 38
@@ -72,6 +72,62 @@ import Foundation
         // Normalizing editable drafts must not relabel saved active profiles.
         precondition(EagleAuraStudioMode(rawValue: 2) == .pulse)
         precondition(EagleAuraStudioMode(rawValue: 4) == .rainbow)
+        for pulseEnabled in [false, true] {
+            var islandDraft = 2
+            var dockDraft = 2
+            var selectedTarget = EagleAuraStudioTarget.dock
+            var writes: [String] = []
+            var pulseGateReads = 0
+            let active = (islandMode: 2, dockMode: 2, flags: UInt32(33))
+            func allows(_ mode: EagleAuraStudioMode, _ target: EagleAuraStudioTarget) -> Bool {
+                EagleAuraStudioModePolicy.allows(mode, isIsland: target == .island,
+                    pulseAllowed: { pulseGateReads += 1; return pulseEnabled },
+                    rainbowAllowed: { true })
+            }
+            let draft = EagleAuraStudioDraftModes(
+                islandTarget: EagleAuraStudioTarget.island, dockTarget: .dock,
+                readTarget: { selectedTarget },
+                readIsland: { islandDraft },
+                writeIsland: { islandDraft = $0; writes.append("island:\($0)") },
+                readDock: { dockDraft },
+                writeDock: { dockDraft = $0; writes.append("dock:\($0)") },
+                normalize: { raw, target in
+                    EagleAuraStudioModePolicy.normalizedMode(rawValue: raw,
+                        allows: { allows($0, target) })
+                },
+                allows: allows
+            )
+            let profile = EagleAuraStudioProfileState(
+                readActiveFlags: { active.flags },
+                flag: { (target: EagleAuraStudioTarget) in target == .island ? 1 : 32 },
+                readActiveMode: { $0 == .island ? active.islandMode : active.dockMode },
+                mode: { draft.mode(for: $0) },
+                readDraftRGB: { _ in (10, 20, 30) },
+                readActiveRGB: { _ in (10, 20, 30) }
+            )
+            precondition(draft.selectedMode == .glow && dockDraft == 2 && writes.isEmpty)
+            precondition(draft.availableModes.map(\.rawValue) == [1, 38, 39])
+            draft.normalizeDraftModesForPolicy()
+            draft.normalizeDraftModesForPolicy()
+            precondition(islandDraft == 37 && dockDraft == 1)
+            precondition(writes == ["island:37", "dock:1"])
+            for target in EagleAuraStudioTarget.allCases {
+                selectedTarget = target
+                precondition(!draft.availableModes.contains(.pulse))
+                draft.selectedMode = .pulse
+                precondition(profile.isTargetActive(target))
+                precondition(profile.activeMode(for: target) == .pulse)
+                precondition(!profile.draftMatchesActive(target))
+            }
+            precondition(writes == ["island:37", "dock:1"] && pulseGateReads == 0)
+            // Restore is a mode0 operation scoped to the existing active flag;
+            // it does not need editor eligibility for legacy mode2.
+            let restore = EagleAuraStudioOperation.remove
+            precondition(restore.isRemoving && restore.nativeMode == 0)
+            let restoreSteps = EagleAuraStudioOperation.steps(for: active.flags & 32,
+                islandFlag: 1, dockFlag: 32)
+            precondition(restoreSteps.map(\.flag) == [32])
+        }
         var clocks = 0
         let hue = EagleAuraStudioPreview.spectrumHue(for: .eagle, now: { clocks += 1; return Date() })
         precondition(hue == 0 && clocks == 0)
@@ -144,6 +200,7 @@ import Foundation
         precondition(detached == Array(0..<48))
         print("PASS: \(phases) orbital frame selections across41loops,48frames/2.4seconds, detached parity and nonfinite inputs")
         print("PASS: \(cases) target/channel normalization cases, preserved rawIDs/activePulse/Rainbow, Dock38/39 labels/fill/color-selection semantics")
+        print("PASS: legacy Pulse drafts migrate to IslandEagle/DockGlow exactly once; Pulse selection blocked, active mode2 and scoped Restore retained regardless of feature gate")
         print("PASS: \(colors) injected Dock palette interpolations/adjacent reads,4.8second wrapping and fixed palette metadata")
     }
 }
@@ -196,6 +253,7 @@ with tempfile.TemporaryDirectory(prefix='eagle-signature-policy-') as temporary:
         binary = Path(temporary) / ('debug' if optimization == '-Onone' else 'release')
         subprocess.run(['xcrun', 'swiftc', '-swift-version', '6', '-strict-concurrency=complete',
                         '-warnings-as-errors', '-parse-as-library', optimization,
-                        *[str(CORE / f'EagleAuraStudio{name}.swift') for name in ('Mode','ModePolicy','Preview')],
+                        *[str(CORE / f'EagleAuraStudio{name}.swift') for name in
+                          ('Mode','ModePolicy','Preview','DraftModes','ProfileState','Target','OperationPlan')],
                         str(source), '-o', str(binary)], check=True, timeout=60)
         subprocess.run([str(binary)], check=True, timeout=30)

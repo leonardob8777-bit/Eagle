@@ -138,7 +138,7 @@ struct AuraStudioView: View {
     @State private var operationIsRemoval = false
 
 
-    private let auraEngineBuild = "2026.12.26-eagle-white-orbit-dock-fill"
+    private let auraEngineBuild = "2026.12.26-eagle-dotted-orbit"
 
     private var islandCompatibility: EagleDynamicIslandCompatibility {
         .current

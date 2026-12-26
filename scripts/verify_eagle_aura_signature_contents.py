@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise local white-orbit artwork and the existing UIImage/contents primitive."""
+"""Exercise full-perimeter moving dots and the existing UIImage/contents primitive."""
 from pathlib import Path
 import argparse
 import plistlib
@@ -49,6 +49,62 @@ static void whitePixel(CGImageRef image,size_t x,size_t y) {
     size_t offset=y*CGImageGetBytesPerRow(image)+x*4;
     require(p[offset]==255 && p[offset+1]==255 && p[offset+2]==255 && p[offset+3]==255,@"Capsule body stays fully white");CFRelease(data);
 }
+static int ascendingDistance(const void *left,const void *right) {
+    double a=*(const double *)left,b=*(const double *)right;return (a>b)-(a<b);
+}
+static double wrappedAngle(double value) { return atan2(sin(value),cos(value)); }
+// Measure actual dark connected components. This rejects the old single arc,
+// a stationary dot pattern, sparse side-only dots, or marks joined as a line.
+static double dottedPhase(CGImageRef image) {
+    const size_t width=CGImageGetWidth(image),height=CGImageGetHeight(image),pixels=width*height;
+    CFDataRef data=CGDataProviderCopyData(CGImageGetDataProvider(image));const UInt8 *bytes=CFDataGetBytePtr(data);
+    unsigned char *remaining=calloc(pixels,1);size_t *queue=malloc(pixels*sizeof(size_t));
+    require(remaining && queue,@"Pixel component buffers allocate");
+    for(size_t y=0;y<height;y++)for(size_t x=0;x<width;x++) {
+        size_t k=y*CGImageGetBytesPerRow(image)+x*4;
+        remaining[y*width+x]=bytes[k+3]>200 && bytes[k]<128 && bytes[k+1]<128 && bytes[k+2]<128;
+    }
+    const double radius=21.25,straight=90,semicircle=M_PI*radius,perimeter=2*(straight+semicircle),spacing=perimeter/48;
+    double distances[48]={0},sumCos=0,sumSin=0;size_t components=0;
+    double minCenterX=1e9,maxCenterX=-1e9,minCenterY=1e9,maxCenterY=-1e9;
+    for(size_t seed=0;seed<pixels;seed++) {
+        if(!remaining[seed])continue;
+        size_t head=0,tail=1,minX=width,maxX=0,minY=height,maxY=0;double sx=0,sy=0,weight=0;
+        remaining[seed]=0;queue[0]=seed;
+        while(head<tail) {
+            size_t pixel=queue[head++],x=pixel%width,y=pixel/width;
+            minX=MIN(minX,x);maxX=MAX(maxX,x);minY=MIN(minY,y);maxY=MAX(maxY,y);
+            size_t k=y*CGImageGetBytesPerRow(image)+x*4;double w=255-bytes[k];
+            sx+=((double)x+.5)*w;sy+=((double)y+.5)*w;weight+=w;
+            for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++) {
+                ptrdiff_t nx=(ptrdiff_t)x+dx,ny=(ptrdiff_t)y+dy;
+                if(nx<0 || ny<0 || nx>=(ptrdiff_t)width || ny>=(ptrdiff_t)height)continue;
+                size_t neighbor=(size_t)ny*width+(size_t)nx;
+                if(remaining[neighbor]){remaining[neighbor]=0;queue[tail++]=neighbor;}
+            }
+        }
+        require(components<48 && tail>=4 && tail<=28 && maxX-minX<=5 && maxY-minY<=5 &&
+            labs((long)(maxX-minX)-(long)(maxY-minY))<=2,@"Each separated black component is a1.5pt dot");
+        double x=sx/weight/3,y=sy/weight/3,distance=0;
+        minCenterX=fmin(minCenterX,x);maxCenterX=fmax(maxCenterX,x);minCenterY=fmin(minCenterY,y);maxCenterY=fmax(maxCenterY,y);
+        if(x>=112)distance=straight+radius*(atan2(y-22,x-112)+M_PI_2);
+        else if(x<=22) {
+            double angle=atan2(y-22,x-22);if(angle<M_PI_2)angle+=2*M_PI;
+            distance=2*straight+semicircle+radius*(angle-M_PI_2);
+        } else distance=y<22 ? x-22 : straight+semicircle+112-x;
+        distance=fmod(distance+perimeter,perimeter);distances[components++]=distance;
+        sumCos+=cos(2*M_PI*distance/spacing);sumSin+=sin(2*M_PI*distance/spacing);
+    }
+    require(components==48,@"Every frame has48 distinct dots around the entire capsule");
+    require(minCenterX<2 && maxCenterX>132 && minCenterY<1.5 && maxCenterY>42.5,@"Dots cover top,bottom,and both rounded ends");
+    qsort(distances,48,sizeof(double),ascendingDistance);
+    for(size_t i=0;i<48;i++) {
+        double gap=(i==47 ? distances[0]+perimeter : distances[i+1])-distances[i];
+        require(gap>spacing*.85 && gap<spacing*1.15,@"Full perimeter has uniformly spaced dots without a large empty section");
+    }
+    require(hypot(sumCos,sumSin)/48>.985,@"All dot centers share one measured spacing phase");
+    free(remaining);free(queue);CFRelease(data);return atan2(sumSin,sumCos);
+}
 static UIView *candidate(RemoteCall *proc,EagleSignatureContents *prepared) {
     UIView *view=[[[UIView alloc] initWithFrame:CGRectMake(40,100,134,44)] autorelease];uint64_t layer=0;
     require(eagle_style_island_fallback_view(proc,(uint64_t)view,(uint64_t)UIColor.whiteColor,
@@ -70,22 +126,21 @@ static UIView *candidate(RemoteCall *proc,EagleSignatureContents *prepared) {
     fixtureCheckpoints=[NSMutableArray new];fixtureSetterCalls=[NSMutableArray new];
     RemoteCall *proc=[RemoteCall new];proc.healthy=YES;
     NSArray<UIImage *> *frames=EagleAuraSignatureFrames();require(frames.count==48 && ![frames isKindOfClass:NSMutableArray.class],@"Immutable exact48-frame cache");
-    NSMutableSet *unique=[NSMutableSet set];size_t total=0;double minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
+    NSMutableSet *unique=[NSMutableSet set];size_t total=0;double phases[48]={0};NSUInteger frameIndex=0;
     for(UIImage *image in frames) {
         CGImageRef cg=image.CGImage;require(image.scale==3 && CGSizeEqualToSize(image.size,CGSizeMake(134,44)) && CGImageGetWidth(cg)==402 && CGImageGetHeight(cg)==132,@"Exact134x44@3 texture dimensions");
         total+=CGImageGetBytesPerRow(cg)*CGImageGetHeight(cg);[unique addObject:UIImagePNGRepresentation(image)];
         whitePixel(cg,201,66);whitePixel(cg,90,66);whitePixel(cg,312,66);
-        CFDataRef data=CGDataProviderCopyData(CGImageGetDataProvider(cg));const UInt8 *bytes=CFDataGetBytePtr(data);
-        double sx=0,sy=0,n=0;
-        for(size_t y=0;y<132;y++)for(size_t x=0;x<402;x++) {
-            size_t k=y*CGImageGetBytesPerRow(cg)+x*4;
-            if(bytes[k+3]>240 && bytes[k]<64 && bytes[k+1]<64 && bytes[k+2]<64){sx+=x;sy+=y;n++;}
-        }
-        require(n>100,@"A real black thread exists in every frame");double cx=sx/n,cy=sy/n;
-        minX=fmin(minX,cx);maxX=fmax(maxX,cx);minY=fmin(minY,cy);maxY=fmax(maxY,cy);CFRelease(data);
+        phases[frameIndex++]=dottedPhase(cg);
     }
     require(total==10188288 && unique.count==48,@"Cache has48 distinct frames and10,188,288 decoded bytes");
-    require(maxX-minX>180 && maxY-minY>70,@"Thread travels around both axes rather than pulsing in place");
+    double quarter=wrappedAngle(phases[12]-phases[0]),direction=quarter>0 ? 1 : -1;
+    require(fabs(quarter)>1.35 && fabs(quarter)<1.8,@"Pattern travels one quarter of a dot spacing in12frames");
+    for(NSUInteger index=0;index<48;index++) {
+        double error=wrappedAngle(phases[index]-phases[0]-direction*2*M_PI*(double)index/48);
+        double step=direction*wrappedAngle(phases[(index+1)%48]-phases[index]);
+        require(fabs(error)<.20 && step>.03 && step<.25,@"Every frame moves evenly and the loop closes by one dot spacing");
+    }
     require(EagleAuraSignatureFrameAtPhase(0)==frames[0] && EagleAuraSignatureFrameAtPhase(1)==frames[0] &&
         EagleAuraSignatureFrameAtPhase(-1.0/48)==frames[47] && EagleAuraSignatureFrameAtPhase(NAN)==frames[0],@"Shared preview quantization and wrap");
     EagleSignatureContents prepared={.proc=proc};
@@ -103,7 +158,8 @@ static UIView *candidate(RemoteCall *proc,EagleSignatureContents *prepared) {
     require(paletteOwnersAlive==0,@"Temporary shadow owner is released after promotion");[CATransaction flush];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,200*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
         CALayer *presentation=view.layer.presentationLayer;CGImageRef actual=(CGImageRef)presentation.contents;
-        require(actual && actual!=first,@"Real contents presentation advances to another frame");whitePixel(actual,201,66);CGImageRelease(first);
+        require(actual && actual!=first,@"Real contents presentation advances to another frame");whitePixel(actual,201,66);
+        require(fabs(wrappedAngle(dottedPhase(actual)-dottedPhase(first)))>.15,@"Presentation pixels show dots moving along the perimeter");CGImageRelease(first);
         require(CGRectEqualToRect(view.frame,original) && view.layer.sublayers.count==0,@"No shape/mask/gradient layers or geometry mutation");
         for(const char **missing=(const char *[]){"setValues:","setCalculationMode:","duration",NULL};*missing;missing++) {
             EagleSignatureContents rejected={.proc=proc};
@@ -126,7 +182,7 @@ static UIView *candidate(RemoteCall *proc,EagleSignatureContents *prepared) {
             staticView.layer.animationKeys.count==0 && still.animation==0,@"Reduce Motion uses one verified static frame");
         eagle_signature_contents_leave(&still);reducedMotion=NO;[staticView removeFromSuperview];[view removeFromSuperview];
         require(paletteOwnersAlive==0,@"All healthy exit paths release temporary palette ownership");
-        puts("PASS: exact local48-frame white/black orbit;10,188,288-byte immutable cache;moving pixel centroid;UIImage/contents production helpers;poster+48values/discrete/duration readback;actual presentation advance;Reduce Motion;silent setter and transfer failure rejection;temporary owner cleanup;fixed134x44 and no vector/path/archive target");
+        puts("PASS: exact local48-frame white/black dots;48 distinct1.5pt components over the full perimeter;uniform spacing and one-pitch continuous motion;10,188,288-byte immutable cache;UIImage/contents production helpers;poster+48values/discrete/duration readback;actual moving presentation pixels;Reduce Motion;silent setter and transfer failure rejection;temporary owner cleanup;fixed134x44 and no vector/path/archive target");
         fflush(stdout);exit(0);
     });
 }
@@ -158,7 +214,7 @@ def main():
         subprocess.run(['codesign','--force','--sign','-',str(app)],check=True,capture_output=True)
         subprocess.run(['xcrun','simctl','install',args.simulator,str(app)],check=True,timeout=30)
         result=subprocess.run(['xcrun','simctl','launch','--console',args.simulator,'local.eagle.signature-contents-qa'],capture_output=True,text=True,timeout=60)
-        if 'PASS: exact local48-frame white/black orbit' not in result.stdout:raise RuntimeError(result.stdout+'\n'+result.stderr)
+        if 'PASS: exact local48-frame white/black dots' not in result.stdout:raise RuntimeError(result.stdout+'\n'+result.stderr)
         print(result.stdout.strip())
     print('PASS: production before-critical preparation and mandatory verified rollback wiring;local UIKit only')
 

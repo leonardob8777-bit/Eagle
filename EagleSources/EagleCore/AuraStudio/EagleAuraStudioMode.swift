@@ -47,8 +47,8 @@ nonisolated enum EagleAuraStudioMode: Int, CaseIterable, Identifiable, Sendable 
             )
         case .eagle:
             return localizedText(
-                "A fine black thread travels around a white Island with a black shadow.",
-                "Un hilo negro fino recorre una Isla blanca con sombra negra."
+                "Black dots move around the entire edge of a white Island with a black shadow.",
+                "Puntos negros recorren todo el contorno de una Isla blanca con sombra negra."
             )
         case .solidGlow:
             return localizedText(

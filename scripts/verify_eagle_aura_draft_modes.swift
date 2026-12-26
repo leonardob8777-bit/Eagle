@@ -84,9 +84,11 @@ extension Host {
                                         precondition(b.context.island == beforeIsland && b.context.dock == beforeDock)
                                     } else if operation >= 5 {
                                         let mode = AuraStudioMode.allCases[operation - 5]
-                                        let allowed = mode == .glow || (mode == .pulse && beforeTarget == .dock && b.context.pulse) ||
+                                        let allowed = mode == .glow ||
                                             (mode == .rainbow && beforeTarget == .island && b.context.rainbow) ||
-                                            (mode == .eagle && beforeTarget == .island)
+                                            (mode == .eagle && beforeTarget == .island) ||
+                                            (mode == .solidGlow && beforeTarget == .dock) ||
+                                            (mode == .solidRainbow && beforeTarget == .dock && b.context.rainbow)
                                         precondition(writes.count == (allowed ? 1 : 0))
                                         precondition(beforeTarget == .island ? b.context.dock == beforeDock : b.context.island == beforeIsland)
                                     } else {
