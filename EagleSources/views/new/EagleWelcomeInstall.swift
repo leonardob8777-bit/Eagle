@@ -20,7 +20,14 @@ enum EagleWelcomeInstall {
 
     /// True until the welcome has been completed (Get started) for this installation.
     static var needsWelcome: Bool {
+#if EAGLE_TEST_IPA
+        // IPA de prueba: el tester entra directo por el arranque normal (splash),
+        // sin la ventana de bienvenida, para no perder tiempo. Inerte en release:
+        // este flag solo se define al construir el IPA de prueba.
+        return false
+#else
         UserDefaults.standard.string(forKey: seenKey) != current
+#endif
     }
 
     static func markSeen() {

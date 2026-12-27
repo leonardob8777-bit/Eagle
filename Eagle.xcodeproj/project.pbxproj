@@ -549,6 +549,8 @@
 					"$(inherited)",
 					"-lcompression",
 					"-lz",
+					"-framework",
+					"IOKit",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = app.eagle.personalization;
 				PRODUCT_NAME = Eagle;
@@ -612,6 +614,8 @@
 					"$(inherited)",
 					"-lcompression",
 					"-lz",
+					"-framework",
+					"IOKit",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = app.eagle.personalization;
 				PRODUCT_NAME = Eagle;

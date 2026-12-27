@@ -434,6 +434,10 @@ private struct EagleBeta10AccessView: View {
                         EagleTerminusKernelCard()
                             .eagleArrival(1)
                             .eagleScrollDepth()
+
+                        EagleLaraKernelCard()
+                            .eagleArrival(1)
+                            .eagleScrollDepth()
                     }
 
                     EaglePrepareReportButton()
