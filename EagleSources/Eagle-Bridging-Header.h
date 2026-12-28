@@ -43,12 +43,9 @@ int terminus_kread64_checked(uint64_t va, uint64_t * _Nullable out);
 
 // LaraKRW sealed-box door (defined in EagleSources/LaraKRW/lk_shim.m). The lara
 // engine's own symbols are renamed via LaraKRW_prefix.h so they never clash with
-// DarkSword/Terminus; only these lk_* entry points are exposed to Swift. They
-// run an isolated kernel read/write check and do NOT enable Prepare or effects.
-int lk_init(void);
-int lk_selftest(void);
-void lk_fini(void);
-uint64_t lk_kbase_get(void);
+// DarkSword/Terminus. The public shim contains only lk_* declarations and its
+// own types; it deliberately does not import LaraKRW_prefix.h.
+#import "LaraKRW/lk_shim.h"
 
 // lara offsets-profile accessors, used by the sealed profile updater
 // (LKProfileUpdater, in EagleSources/LaraKRW/lk_profile_updater.swift). These

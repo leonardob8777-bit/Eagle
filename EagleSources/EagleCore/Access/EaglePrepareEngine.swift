@@ -51,6 +51,13 @@ nonisolated protocol EaglePrepareEngine: EagleVFSReadAccess, EagleVFSWriteAccess
     func verifySandbox(returnCode: Int32) -> Bool
 }
 
+/// Engines with their own compatibility data verify the data applied to the
+/// current native session. They must never enter DarkSword's kernelcache flow.
+/// A successful native entry alone does not satisfy this contract.
+nonisolated protocol EaglePrepareCompatibilityAccess: Sendable {
+    func verifyCompatibilityData() -> Bool
+}
+
 /// Opt-in for engines whose kernel transport must remain registered after
 /// native entry. Called once after the Prepare worker unbinds, while the
 /// exclusive native token still blocks concurrent operations. On `false`,

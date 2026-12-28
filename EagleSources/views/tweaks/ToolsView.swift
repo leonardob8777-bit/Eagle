@@ -169,15 +169,17 @@ struct ToolsView: View {
                 }
 
                 Button("Crash") {
-                    crashname.withCString { cstr in
-                        _ = crashproc(cstr)
+                    if !access.requestProcessCrash(name: crashname) {
+                        status = "The selected engine does not provide process crash, or the request failed."
                     }
                 }
-                .disabled(crashname.isEmpty)
+                .disabled(crashname.isEmpty || !access.isProcessCrashAvailable)
             } header: {
                 Text("Crasher")
             } footer: {
-                Text("Crashes the selected process")
+                Text(access.isProcessCrashAvailable
+                     ? "Crashes the selected process"
+                     : "Process crash is unavailable with this access engine.")
             }
 
             Section {

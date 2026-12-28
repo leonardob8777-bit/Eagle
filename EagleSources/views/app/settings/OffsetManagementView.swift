@@ -117,6 +117,13 @@ struct OffsetManagementView: View {
     }
 
     private func persistoffs() {
+        guard mgr.canUseLegacyKernelCacheTools else {
+            offsetNotice = EagleLocalization.text(
+                en: "The selected engine does not use DarkSword's offset editor.",
+                es: "El motor seleccionado no usa el editor de offsets de DarkSword."
+            )
+            return
+        }
         guard loaded else { return }
         let changed = offsets.filter { editable[$0] != originalEditable[$0] }
         guard !changed.isEmpty else {
@@ -217,11 +224,25 @@ struct OffsetManagementView: View {
     }
 
     private func initoffs() {
+        guard mgr.canUseLegacyKernelCacheTools else {
+            offsetNotice = EagleLocalization.text(
+                en: "The selected engine does not use DarkSword's offset editor.",
+                es: "El motor seleccionado no usa el editor de offsets de DarkSword."
+            )
+            return
+        }
         guard !loaded else { return }
         reloadCurrentOffsets()
     }
 
     private func reloadCurrentOffsets() {
+        guard mgr.canUseLegacyKernelCacheTools else {
+            offsetNotice = EagleLocalization.text(
+                en: "The selected engine does not use DarkSword's offset editor.",
+                es: "El motor seleccionado no usa el editor de offsets de DarkSword."
+            )
+            return
+        }
         guard let snapshot = EagleKernelCacheOperation.tryRun({ currentOffsetsSnapshot() }) else {
             offsetNotice = EagleLocalization.text(
                 en: "Offsets are in use. Retry after the current operation finishes.",

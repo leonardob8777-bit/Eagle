@@ -1,0 +1,365 @@
+import CryptoKit
+import Darwin
+import Foundation
+
+/// File-only font transaction. Paths and formats come from the existing font
+/// feature; this does not select another system resource or grant access.
+/// Reads and copies are bounded and streamed, including large emoji fonts.
+nonisolated struct EagleFontTransaction: Sendable {
+    struct Configuration: Sendable {
+        let directory: URL
+        let identity: String
+        let targets: [String: String]
+        var maximumBytes: Int64 = 512 * 1024 * 1024
+    }
+
+    enum State: Sendable, Equatable {
+        case applied, alreadyDesired, unchanged, recovered, recoveryRequired, rejected
+    }
+
+    struct Outcome: Sendable {
+        let state: State
+        let message: String
+        var baselineAvailable = false
+        var succeeded: Bool { state == .applied || state == .alreadyDesired }
+    }
+
+    private struct Fingerprint: Equatable {
+        let size: Int64
+        let sha256: String
+        let device: UInt64
+        let inode: UInt64
+
+        func sameBytes(as other: Fingerprint) -> Bool {
+            size == other.size && sha256 == other.sha256
+        }
+    }
+
+    private struct Receipt: Codable {
+        let version: Int
+        let identity: String
+        let target: String
+        let size: Int64
+        let sha256: String
+    }
+
+    private struct Failure: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    let configuration: Configuration
+    private let chunkBytes = 256 * 1024
+
+    private func fail(_ message: String) -> Failure { Failure(message: message) }
+
+    private func entry(for target: String) throws -> URL {
+        guard configuration.maximumBytes > 0,
+              configuration.identity.range(of: "^[A-Za-z0-9,_-]{1,100}$", options: .regularExpression) != nil,
+              let key = configuration.targets.first(where: { $0.value == target })?.key,
+              key.range(of: "^[A-Za-z0-9_-]{1,32}$", options: .regularExpression) != nil else {
+            throw fail("This font target or device/build identity is not admitted.")
+        }
+        return configuration.directory.appendingPathComponent(configuration.identity, isDirectory: true)
+            .appendingPathComponent(key, isDirectory: true)
+    }
+
+    private func ensureDirectory(_ url: URL) throws {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: url.path) || (try? fm.destinationOfSymbolicLink(atPath: url.path)) != nil {
+            let attributes = try fm.attributesOfItem(atPath: url.path)
+            guard attributes[.type] as? FileAttributeType == .typeDirectory else {
+                throw fail("A font backup directory is not a regular directory.")
+            }
+        } else {
+            try fm.createDirectory(at: url, withIntermediateDirectories: true)
+        }
+    }
+
+    private func openRead(_ url: URL, maximum: Int64? = nil) throws -> (FileHandle, stat) {
+        let descriptor = Darwin.open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard descriptor >= 0 else { throw fail("Could not open font file: \(url.lastPathComponent).") }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
+              info.st_size > 0, info.st_size <= (maximum ?? configuration.maximumBytes) else {
+            Darwin.close(descriptor)
+            throw fail("Font file is empty, not regular, or exceeds the file-size limit.")
+        }
+        return (FileHandle(fileDescriptor: descriptor, closeOnDealloc: true), info)
+    }
+
+    private func digest(_ handle: FileHandle, info: stat, copyTo destination: FileHandle? = nil) throws -> Fingerprint {
+        var hash = SHA256()
+        var total: Int64 = 0
+        while total < info.st_size {
+            let amount = Int(min(Int64(chunkBytes), info.st_size - total))
+            guard let data = try handle.read(upToCount: amount), !data.isEmpty else {
+                throw fail("The complete font file could not be read.")
+            }
+            total += Int64(data.count)
+            hash.update(data: data)
+            try destination?.write(contentsOf: data)
+        }
+        let extra = try handle.read(upToCount: 1) ?? Data()
+        var after = stat()
+        guard extra.isEmpty, fstat(handle.fileDescriptor, &after) == 0,
+              after.st_size == info.st_size, after.st_dev == info.st_dev,
+              after.st_ino == info.st_ino else { throw fail("Font file changed during the read.") }
+        return Fingerprint(size: total, sha256: hash.finalize().map { String(format: "%02x", $0) }.joined(),
+                           device: UInt64(bitPattern: Int64(info.st_dev)), inode: UInt64(info.st_ino))
+    }
+
+    private func fingerprint(_ url: URL, maximum: Int64? = nil) throws -> Fingerprint {
+        let (handle, info) = try openRead(url, maximum: maximum)
+        defer { try? handle.close() }
+        return try digest(handle, info: info)
+    }
+
+    private func copy(_ source: URL, to destination: URL) throws -> Fingerprint {
+        let (input, info) = try openRead(source)
+        defer { try? input.close() }
+        let descriptor = Darwin.open(destination.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { throw fail("Could not create the font backup or staging file.") }
+        let output = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        defer { try? output.close() }
+        let observed = try digest(input, info: info, copyTo: output)
+        try output.synchronize()
+        guard try fingerprint(destination).sameBytes(as: observed) else {
+            throw fail("Font backup copy did not pass complete readback.")
+        }
+        return observed
+    }
+
+    private func syncDirectory(_ url: URL) throws {
+        let descriptor = Darwin.open(url.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard descriptor >= 0 else { throw fail("Could not open the font backup directory for publication.") }
+        defer { Darwin.close(descriptor) }
+        guard fsync(descriptor) == 0 else { throw fail("Font backup directory could not be synchronized.") }
+    }
+
+    private func writeReceipt(_ receipt: Receipt, at url: URL) throws {
+        let data = try JSONEncoder().encode(receipt)
+        try data.write(to: url, options: .withoutOverwriting)
+        let file = try FileHandle(forWritingTo: url)
+        defer { try? file.close() }
+        try file.synchronize()
+        guard try Data(contentsOf: url) == data else { throw fail("Font receipt readback failed.") }
+    }
+
+    private func loadBaseline(target: String, entry: URL) throws -> (URL, Fingerprint)? {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: entry.path) || (try? fm.destinationOfSymbolicLink(atPath: entry.path)) != nil else { return nil }
+        try ensureDirectory(configuration.directory)
+        try ensureDirectory(entry.deletingLastPathComponent())
+        try ensureDirectory(entry)
+        let receiptURL = entry.appendingPathComponent("baseline.json")
+        let (handle, info) = try openRead(receiptURL, maximum: 16 * 1024)
+        defer { try? handle.close() }
+        let bytes = try handle.read(upToCount: Int(info.st_size) + 1) ?? Data()
+        guard bytes.count == Int(info.st_size) else { throw fail("Font receipt could not be read completely.") }
+        let receipt = try JSONDecoder().decode(Receipt.self, from: bytes)
+        guard receipt.version == 1, receipt.identity == configuration.identity,
+              receipt.target == target, receipt.size > 0, receipt.size <= configuration.maximumBytes,
+              receipt.sha256.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil else {
+            throw fail("The captured font baseline belongs to another target or device/build.")
+        }
+        let baseline = entry.appendingPathComponent("baseline.font")
+        let observed = try fingerprint(baseline)
+        guard observed.size == receipt.size, observed.sha256 == receipt.sha256 else {
+            throw fail("The existing captured font baseline is damaged. It was kept without replacement.")
+        }
+        return (baseline, observed)
+    }
+
+    private func captureBaseline(target: String, entry: URL, previous: Fingerprint) throws -> (URL, Fingerprint) {
+        if let existing = try loadBaseline(target: target, entry: entry) { return existing }
+        let fm = FileManager.default
+        try ensureDirectory(configuration.directory)
+        let parent = entry.deletingLastPathComponent()
+        try ensureDirectory(parent)
+        let staging = parent.appendingPathComponent(".capture-\(UUID().uuidString)", isDirectory: true)
+        try ensureDirectory(staging)
+        defer { try? fm.removeItem(at: staging) }
+        let captured = try copy(URL(fileURLWithPath: target), to: staging.appendingPathComponent("baseline.font"))
+        guard captured.sameBytes(as: previous), try fingerprint(URL(fileURLWithPath: target)) == previous else {
+            throw fail("The font changed before the original could be captured.")
+        }
+        try writeReceipt(Receipt(version: 1, identity: configuration.identity, target: target,
+                                 size: captured.size, sha256: captured.sha256),
+                         at: staging.appendingPathComponent("baseline.json"))
+        try syncDirectory(staging)
+        do { try fm.moveItem(at: staging, to: entry) }
+        catch {
+            guard try loadBaseline(target: target, entry: entry) != nil else { throw error }
+        }
+        try syncDirectory(parent)
+        guard let stored = try loadBaseline(target: target, entry: entry) else {
+            throw fail("A persistent font baseline is required before changing the target.")
+        }
+        return stored
+    }
+
+    private func pendingEntries(_ entry: URL) throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(at: entry, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("pending-") }
+    }
+
+    /// Compare the actual target bytes, not just the native return code. The
+    /// native overwrite keeps the target length and zeroes its remaining tail.
+    private func matches(_ target: URL, source: URL, targetSize: Int64) throws -> Bool {
+        let (destination, destinationInfo) = try openRead(target)
+        defer { try? destination.close() }
+        let (input, sourceInfo) = try openRead(source)
+        defer { try? input.close() }
+        guard destinationInfo.st_size == targetSize, sourceInfo.st_size <= targetSize else { return false }
+        var offset: Int64 = 0
+        while offset < targetSize {
+            let length = Int(min(Int64(chunkBytes), targetSize - offset))
+            guard let current = try destination.read(upToCount: length), current.count == length else { return false }
+            let prefixLength = Int(min(Int64(length), max(0, sourceInfo.st_size - offset)))
+            var expected = Data()
+            if prefixLength > 0 {
+                expected = try input.read(upToCount: prefixLength) ?? Data()
+                guard expected.count == prefixLength else { return false }
+            }
+            if prefixLength < length { expected.append(Data(repeating: 0, count: length - prefixLength)) }
+            guard current == expected else { return false }
+            offset += Int64(length)
+        }
+        var destinationAfter = stat(), sourceAfter = stat()
+        guard fstat(destination.fileDescriptor, &destinationAfter) == 0,
+              fstat(input.fileDescriptor, &sourceAfter) == 0,
+              destinationAfter.st_size == destinationInfo.st_size,
+              destinationAfter.st_ino == destinationInfo.st_ino,
+              sourceAfter.st_size == sourceInfo.st_size, sourceAfter.st_ino == sourceInfo.st_ino else { return false }
+        let destinationExtra = try destination.read(upToCount: 1) ?? Data()
+        let sourceExtra = try input.read(upToCount: 1) ?? Data()
+        return destinationExtra.isEmpty && sourceExtra.isEmpty
+    }
+
+    func validBaselineTargets() -> Set<String> {
+        Set(configuration.targets.values.filter { target in
+            guard let entry = try? entry(for: target) else { return false }
+            return (try? loadBaseline(target: target, entry: entry)) != nil
+        })
+    }
+
+    func apply(target: String, source: String, validateSource: (URL) -> Bool = { _ in true },
+               shouldContinue: () -> Bool = { true },
+               write: (String, String) -> Bool) -> Outcome {
+        run(target: target, source: URL(fileURLWithPath: source), restoring: false,
+            validateSource: validateSource, shouldContinue: shouldContinue, write: write)
+    }
+
+    func restore(target: String, shouldContinue: () -> Bool = { true }, write: (String, String) -> Bool) -> Outcome {
+        run(target: target, source: nil, restoring: true, validateSource: { _ in true },
+            shouldContinue: shouldContinue, write: write)
+    }
+
+    private func run(target: String, source: URL?, restoring: Bool, validateSource: (URL) -> Bool,
+                     shouldContinue: () -> Bool,
+                     write: (String, String) -> Bool) -> Outcome {
+        let fm = FileManager.default
+        var pending: URL?
+        var keepRecovery = false
+        var baselineAvailable = false
+        defer {
+            if !keepRecovery, let pending { try? fm.removeItem(at: pending) }
+        }
+        do {
+            guard shouldContinue() else { throw fail("Font update cancelled before changing the system file.") }
+            let entry = try entry(for: target)
+            let targetURL = URL(fileURLWithPath: target)
+            let previous = try fingerprint(targetURL)
+            var expectedSource: Fingerprint?
+            if let source {
+                let sourceInfo = try fingerprint(source)
+                guard sourceInfo.size <= previous.size else {
+                    throw fail("The selected font is larger than the existing target. Nothing was changed.")
+                }
+                expectedSource = sourceInfo
+            }
+            let baseline: (URL, Fingerprint)
+            if restoring {
+                guard let stored = try loadBaseline(target: target, entry: entry) else {
+                    throw fail("This device/build has no verified captured baseline for that font.")
+                }
+                baseline = stored
+            } else {
+                baseline = try captureBaseline(target: target, entry: entry, previous: previous)
+            }
+            baselineAvailable = true
+            guard baseline.1.size == previous.size else {
+                throw fail("The system font size changed. The captured baseline was preserved.")
+            }
+            if !restoring, !(try pendingEntries(entry)).isEmpty {
+                throw fail("A previous font update needs recovery. Restore its captured baseline before applying another font.")
+            }
+            if restoring, previous.sameBytes(as: baseline.1) {
+                for item in try pendingEntries(entry) { try? fm.removeItem(at: item) }
+                return Outcome(state: .alreadyDesired, message: "Captured font baseline is already present and verified.", baselineAvailable: true)
+            }
+            let operation = entry.appendingPathComponent("pending-\(UUID().uuidString)", isDirectory: true)
+            try ensureDirectory(operation)
+            pending = operation
+            let before = operation.appendingPathComponent("before.font")
+            guard try copy(targetURL, to: before).sameBytes(as: previous) else {
+                throw fail("Could not preserve the complete font before this operation.")
+            }
+            let desired = operation.appendingPathComponent("source.font")
+            let input: URL
+            if restoring { input = baseline.0 }
+            else {
+                guard let source else { throw fail("A font source is required before writing.") }
+                input = source
+            }
+            let frozenSource = try copy(input, to: desired)
+            guard frozenSource.size <= previous.size else { throw fail("The selected font changed size before writing.") }
+            if let expectedSource, !frozenSource.sameBytes(as: expectedSource) {
+                throw fail("The selected font changed before staging. Nothing was changed.")
+            }
+            guard restoring || validateSource(desired) else {
+                throw fail("The staged source is not a readable font. Nothing was changed.")
+            }
+            try writeReceipt(Receipt(version: 1, identity: configuration.identity, target: target,
+                                     size: previous.size, sha256: previous.sha256),
+                             at: operation.appendingPathComponent("before.json"))
+            try syncDirectory(operation)
+            try syncDirectory(entry)
+            guard try fingerprint(targetURL) == previous,
+                  try fingerprint(before).sameBytes(as: previous),
+                  try fingerprint(desired).sameBytes(as: frozenSource) else {
+                throw fail("Font data changed before the protected write. Nothing was changed.")
+            }
+            if try matches(targetURL, source: desired, targetSize: previous.size) {
+                return Outcome(state: .alreadyDesired, message: "Font file already has the requested bytes.", baselineAvailable: true)
+            }
+            guard shouldContinue() else {
+                throw fail("Font update cancelled before changing the system file. Captured baseline was kept.")
+            }
+            let accepted = write(target, desired.path)
+            if accepted && (try? matches(targetURL, source: desired, targetSize: previous.size)) == true {
+                if restoring {
+                    for item in try pendingEntries(entry) where item != operation { try? fm.removeItem(at: item) }
+                }
+                return Outcome(state: .applied,
+                               message: restoring ? "Captured font baseline restored and read back." : "Font file written and read back, including its zero-filled tail.",
+                               baselineAvailable: true)
+            }
+            if (try? matches(targetURL, source: before, targetSize: previous.size)) == true {
+                return Outcome(state: .unchanged, message: "Font write was not verified; the previous file is intact.", baselineAvailable: true)
+            }
+            let beforeValid = (try? fingerprint(before).sameBytes(as: previous)) == true
+            if beforeValid, write(target, before.path),
+               (try? matches(targetURL, source: before, targetSize: previous.size)) == true {
+                return Outcome(state: .recovered, message: "Font write was not verified. The previous file was restored and read back.", baselineAvailable: true)
+            }
+            keepRecovery = true
+            return Outcome(state: .recoveryRequired,
+                           message: "Font write and recovery could not be verified. Captured baseline and recovery files were preserved; use Restore captured font.",
+                           baselineAvailable: true)
+        } catch {
+            return Outcome(state: .rejected, message: error.localizedDescription, baselineAvailable: baselineAvailable)
+        }
+    }
+}

@@ -1,0 +1,738 @@
+diff --git a/EagleSources/EagleServices/Fonts/EagleFontAccess.swift b/EagleSources/EagleServices/Fonts/EagleFontAccess.swift
+index 434e8006..bedaef20 100644
+--- a/EagleSources/EagleServices/Fonts/EagleFontAccess.swift
++++ b/EagleSources/EagleServices/Fonts/EagleFontAccess.swift
+@@ -1,5 +1,8 @@
+ import Combine
+ import Foundation
++#if os(iOS)
++import UIKit
++#endif
+ 
+ /// Observable access boundary for the existing font overwrite screen.
+ @MainActor
+@@ -9,6 +12,16 @@ final class EagleFontAccess: ObservableObject {
+     private let overwrite: (_ target: String, _ source: String) -> Bool
+     private let log: (String) -> Void
+     private let respring: () -> Void
++    private let transaction: EagleFontTransaction?
++    private let validateSource: @Sendable (URL) -> Bool
++    private let beginOperation: () -> Bool
++    private let endOperation: () -> Void
++    private let beginSnapshot: (() -> EagleFontOperationSnapshot?)?
++    private let finishSnapshot: ((EagleFontOperationSnapshot) -> Bool)?
++    private var operationGeneration: UInt64 = 0
++    private(set) var operationInProgress = false { willSet { objectWillChange.send() } }
++    private(set) var lastResultMessage = "" { willSet { objectWillChange.send() } }
++    private(set) var restorableTargets: Set<String> = [] { willSet { objectWillChange.send() } }
+ 
+     var isReady: Bool { ready() }
+ 
+@@ -17,17 +30,125 @@ final class EagleFontAccess: ObservableObject {
+         ready: @escaping () -> Bool,
+         overwrite: @escaping (_ target: String, _ source: String) -> Bool,
+         log: @escaping (String) -> Void,
+-        respring: @escaping () -> Void
++        respring: @escaping () -> Void,
++        transaction: EagleFontTransaction? = nil,
++        validateSource: @escaping @Sendable (URL) -> Bool = { _ in true },
++        beginOperation: @escaping () -> Bool = { true },
++        endOperation: @escaping () -> Void = {},
++        beginSnapshot: (() -> EagleFontOperationSnapshot?)? = nil,
++        finishSnapshot: ((EagleFontOperationSnapshot) -> Bool)? = nil
+     ) {
+         self.objectWillChange = objectWillChange
+         self.ready = ready
+         self.overwrite = overwrite
+         self.log = log
+         self.respring = respring
++        self.transaction = transaction
++        self.validateSource = validateSource
++        self.beginOperation = beginOperation
++        self.endOperation = endOperation
++        self.beginSnapshot = beginSnapshot
++        self.finishSnapshot = finishSnapshot
+     }
+ 
+     func write(target: String, source: String) -> Bool {
+-        overwrite(target, source)
++        perform(target: target) { transaction in
++            transaction.apply(target: target, source: source, validateSource: validateSource, write: overwrite)
++        }
++    }
++
++    func restore(target: String) -> Bool {
++        perform(target: target) { $0.restore(target: target, write: overwrite) }
++    }
++
++    func writeAsync(target: String, source: String) async -> Bool {
++        await performAsync(target: target, request: .apply(target: target, source: source))
++    }
++
++    func restoreAsync(target: String) async -> Bool {
++        await performAsync(target: target, request: .restore(target: target))
++    }
++
++    func canRestore(target: String) -> Bool {
++        !operationInProgress && restorableTargets.contains(target)
++    }
++
++    func refreshRestorationAvailability() async {
++        guard let transaction, !operationInProgress else { return }
++        let generation = operationGeneration
++        let validated = await Task.detached(priority: .utility) {
++            transaction.validBaselineTargets()
++        }.value
++        guard !operationInProgress, operationGeneration == generation else { return }
++        restorableTargets = validated
++    }
++
++    private func perform(target: String, _ operation: (EagleFontTransaction) -> EagleFontTransaction.Outcome) -> Bool {
++        // Kept for dependency-injected fixtures. Live app composition always
++        // uses an immutable snapshot on a real background worker.
++        guard beginSnapshot == nil else {
++            lastResultMessage = "Use the background font operation before changing a system font."
++            return false
++        }
++        guard isReady, !operationInProgress, let transaction else {
++            lastResultMessage = "Prepare file access and a valid device/build identity before changing a font."
++            return false
++        }
++        guard beginOperation() else {
++            lastResultMessage = "File or native access is busy. The font was not changed."
++            return false
++        }
++        operationGeneration &+= 1
++        operationInProgress = true
++        defer { operationInProgress = false; endOperation() }
++        let outcome = operation(transaction)
++        return publish(outcome, target: target, sessionCurrent: isReady)
++    }
++
++    private func performAsync(target: String, request: EagleFontOperationSnapshot.Request) async -> Bool {
++        guard isReady, !operationInProgress, let transaction,
++              let beginSnapshot, let finishSnapshot else {
++            lastResultMessage = "Prepare file access and a valid device/build identity before changing a font."
++            return false
++        }
++        operationGeneration &+= 1
++        operationInProgress = true
++        defer { operationInProgress = false }
++        guard let snapshot = beginSnapshot() else {
++            lastResultMessage = "File or native access is busy. The font was not changed."
++            return false
++        }
++        let validator = validateSource
++        let worker = Task.detached(priority: .userInitiated) {
++            snapshot.run(transaction: transaction, request: request, validateSource: validator)
++        }
++        #if os(iOS)
++        let assertion = UIApplication.shared.beginBackgroundTask(withName: "Font file transaction") {
++            worker.cancel()
++        }
++        defer {
++            if assertion != .invalid { UIApplication.shared.endBackgroundTask(assertion) }
++        }
++        #endif
++        let outcome = await withTaskCancellationHandler {
++            await worker.value
++        } onCancel: {
++            worker.cancel()
++        }
++        let current = finishSnapshot(snapshot)
++        return publish(outcome, target: target, sessionCurrent: current && isReady)
++    }
++
++    private func publish(_ outcome: EagleFontTransaction.Outcome, target: String, sessionCurrent: Bool) -> Bool {
++        lastResultMessage = outcome.message
++        if outcome.baselineAvailable { restorableTargets.insert(target) }
++        if outcome.succeeded, !sessionCurrent {
++            lastResultMessage = "Font bytes were verified, but the prepared file session changed. Prepare again before verifying or restoring the captured font."
++            log("(font) \(lastResultMessage)")
++            return false
++        }
++        log("(font) \(outcome.message)")
++        return outcome.succeeded
+     }
+ 
+     func record(_ message: String) {
+@@ -39,14 +160,29 @@ final class EagleFontAccess: ObservableObject {
+     }
+ 
+     static func legacy(manager: EagleAccessManager) -> EagleFontAccess {
+-        EagleFontAccess(
++        let transaction: EagleFontTransaction?
++        if let build = eagleSystemBuild(), !build.isEmpty {
++            let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
++                .appendingPathComponent("EagleFontBaselines", isDirectory: true)
++            transaction = EagleFontTransaction(configuration: .init(
++                directory: directory,
++                identity: "\(devicemachine())-\(build)",
++                targets: ["standard": EagleFontTargets.standard, "mono": EagleFontTargets.mono,
++                          "italic": EagleFontTargets.italic, "emoji": EagleFontTargets.emoji]
++            ))
++        } else { transaction = nil }
++        return EagleFontAccess(
+             objectWillChange: manager.objectWillChange,
+             ready: { manager.vfsready },
+             overwrite: { target, source in
+                 manager.vfsoverwritefromlocalpath(target: target, source: source)
+             },
+             log: { manager.logmsg($0) },
+-            respring: { manager.respring() }
++            respring: { manager.respring() },
++            transaction: transaction,
++            validateSource: { EagleFontRepositoryTransport.isFont(at: $0) },
++            beginSnapshot: { manager.beginFontFileOperation() },
++            finishSnapshot: { manager.finishFontFileOperation($0) }
+         )
+     }
+ }
+diff --git a/EagleSources/views/tweaks/FontPicker.swift b/EagleSources/views/tweaks/FontPicker.swift
+index aff3a890..8580acf6 100644
+--- a/EagleSources/views/tweaks/FontPicker.swift
++++ b/EagleSources/views/tweaks/FontPicker.swift
+@@ -157,11 +157,14 @@ struct FontPicker: View {
+                                     EagleNotifications.shared.result(false, title: EagleLocalization.text(en: "Fonts", es: "Fuentes"), message: EagleLocalization.text(en: "The selected file is not a readable font.", es: "El archivo seleccionado no es una fuente válida."))
+                                     return
+                                 }
+-                                let success = access.write(target: selectedTarget.path, source: font.path)
+-                                success ? access.record("font changed to \(font.name)") : access.record("failed to change font")
+-                                EagleNotifications.shared.result(success, title: EagleLocalization.text(en: "Fonts", es: "Fuentes"), message: success
+-                                    ? EagleLocalization.text(en: "Font applied", es: "Fuente aplicada")
+-                                    : EagleLocalization.text(en: "Could not apply the font", es: "No se pudo aplicar la fuente"))
++                                let target = selectedTarget.path
++                                Task {
++                                    let success = await access.writeAsync(target: target, source: font.path)
++                                    success ? access.record("font file verified for \(font.name)") : access.record("failed to change font")
++                                    EagleNotifications.shared.result(success, title: EagleLocalization.text(en: "Fonts", es: "Fuentes"), message: success
++                                        ? EagleLocalization.text(en: "Font file written and verified. Respring to check the effect.", es: "Archivo de fuente escrito y verificado. Haz respring para comprobar el efecto.")
++                                        : access.lastResultMessage)
++                                }
+                             } label: {
+                                 Text(font.name)
+                                     .font(viewfontfile(path: font.path, size: 17))
+@@ -202,8 +205,25 @@ struct FontPicker: View {
+                         es: "Algunas fuentes pueden no funcionar en todas partes. Quitar una fuente de esta biblioteca no restaura una fuente que ya esté aplicada."
+                     ))
+                 }
++
++                Section(header: HeaderLabel(text: EagleLocalization.text(en: "Restore captured fonts", es: "Restaurar fuentes guardadas"), icon: "arrow.counterclockwise"),
++                        footer: Text(EagleLocalization.text(
++                            en: "Each baseline is captured and verified before the first font change on this device and iOS build. It may include changes made before that capture. Restore verifies the complete file; respring to check the visual result.",
++                            es: "Cada copia se guarda y verifica antes del primer cambio de fuente en este dispositivo y compilación de iOS. Puede incluir cambios anteriores a esa captura. Restaurar verifica el archivo completo; haz respring para comprobar el resultado visual."
++                        ))) {
++                    restoreButton(en: "Restore Standard", es: "Restaurar Standard", target: EagleFontTargets.standard)
++                    restoreButton(en: "Restore Mono", es: "Restaurar Mono", target: EagleFontTargets.mono)
++                    restoreButton(en: "Restore Italic", es: "Restaurar Italic", target: EagleFontTargets.italic)
++                    restoreButton(en: "Restore Emoji", es: "Restaurar Emoji", target: EagleFontTargets.emoji)
++                }
+                 
+                 Section {
++                    if access.operationInProgress {
++                        HStack {
++                            ProgressView()
++                            Text(EagleLocalization.text(en: "Verifying font files…", es: "Verificando archivos de fuente…"))
++                        }
++                    }
+                     Text(globallogger.logs.last ?? "No logs yet")
+                         .font(.system(size: 13, design: .monospaced))
+                     
+@@ -212,7 +232,9 @@ struct FontPicker: View {
+                     }
+                 }
+             }
++            .disabled(access.operationInProgress)
+             .navigationTitle("Font Overwrite")
++            .navigationBarBackButtonHidden(access.operationInProgress)
+             .searchable(
+                 text: $searchText,
+                 prompt: EagleLocalization.text(
+@@ -221,6 +243,7 @@ struct FontPicker: View {
+                 )
+             )
+             .task {
++                await access.refreshRestorationAvailability()
+                 await repostore.refreshrepos()
+             }
+             .fileImporter(
+@@ -243,6 +266,7 @@ struct FontPicker: View {
+                         en: "Manage font repositories",
+                         es: "Administrar repositorios de fuentes"
+                     ))
++                    .disabled(access.operationInProgress)
+                 }
+             }
+             .sheet(isPresented: $showrepomgr) {
+@@ -288,6 +312,22 @@ struct FontPicker: View {
+         }
+     }
+ 
++    private func restoreButton(en: String, es: String, target: String) -> some View {
++        Button(EagleLocalization.text(en: en, es: es)) {
++            Task {
++                let success = await access.restoreAsync(target: target)
++                EagleNotifications.shared.result(
++                    success,
++                    title: EagleLocalization.text(en: "Fonts", es: "Fuentes"),
++                    message: success
++                        ? EagleLocalization.text(en: "Captured font file restored and verified. Respring to check the effect.", es: "Archivo de fuente guardado restaurado y verificado. Haz respring para comprobar el efecto.")
++                        : access.lastResultMessage
++                )
++            }
++        }
++        .disabled(!access.isReady || !access.canRestore(target: target))
++    }
++
+     private var removalConfirmationTitle: String {
+         guard let font = pendingFontRemoval else {
+             return EagleLocalization.text(en: "Remove imported font?", es: "¿Quitar fuente importada?")
+@@ -373,14 +413,16 @@ struct repofontrow: View {
+                     Task { await repostore.dlfont(font, repo: repo) }
+                     return
+                 }
+-                let success = access.write(
+-                    target: EagleFontTargets.standard,
+-                    source: localurl.path
+-                )
+-                success ? access.record("font changed to \(font.name)") : access.record("failed to change font")
+-                EagleNotifications.shared.result(success, title: EagleLocalization.text(en: "Fonts", es: "Fuentes"), message: success
+-                    ? EagleLocalization.text(en: "Font applied", es: "Fuente aplicada")
+-                    : EagleLocalization.text(en: "Could not apply the font", es: "No se pudo aplicar la fuente"))
++                Task {
++                    let success = await access.writeAsync(
++                        target: EagleFontTargets.standard,
++                        source: localurl.path
++                    )
++                    success ? access.record("font file verified for \(font.name)") : access.record("failed to change font")
++                    EagleNotifications.shared.result(success, title: EagleLocalization.text(en: "Fonts", es: "Fuentes"), message: success
++                        ? EagleLocalization.text(en: "Font file written and verified. Respring to check the effect.", es: "Archivo de fuente escrito y verificado. Haz respring para comprobar el efecto.")
++                        : access.lastResultMessage)
++                }
+             } else {
+                 Task {
+                     await repostore.dlfont(font, repo: repo)
+@@ -431,11 +473,13 @@ private struct repoemojirow: View {
+                     Task { await repostore.dlemoji(emoji, repo: repo) }
+                     return
+                 }
+-                let success = access.write(target: emojipath, source: localurl.path)
+-                success ? access.record("emoji changed to \(emoji.name)") : access.record("failed to change emojis")
+-                EagleNotifications.shared.result(success, title: EagleLocalization.text(en: "Emoji", es: "Emoji"), message: success
+-                    ? EagleLocalization.text(en: "Emoji applied", es: "Emoji aplicados")
+-                    : EagleLocalization.text(en: "Could not apply the emoji", es: "No se pudieron aplicar los emoji"))
++                Task {
++                    let success = await access.writeAsync(target: emojipath, source: localurl.path)
++                    success ? access.record("emoji file verified for \(emoji.name)") : access.record("failed to change emojis")
++                    EagleNotifications.shared.result(success, title: EagleLocalization.text(en: "Emoji", es: "Emoji"), message: success
++                        ? EagleLocalization.text(en: "Emoji file written and verified. Respring to check the effect.", es: "Archivo de emoji escrito y verificado. Haz respring para comprobar el efecto.")
++                        : access.lastResultMessage)
++                }
+             } else {
+                 Task { await repostore.dlemoji(emoji, repo: repo) }
+             }
+diff --git a/scripts/verify_font_access.py b/scripts/verify_font_access.py
+index 17c498a8..7d338b8d 100644
+--- a/scripts/verify_font_access.py
++++ b/scripts/verify_font_access.py
+@@ -1,101 +1,305 @@
+ #!/usr/bin/env python3
+-"""Check the font access boundary with recording callbacks and no system writes."""
++"""Check actual font access + immutable worker against local file fixtures.
++
++The manager's snapshot methods are extracted from production source. The
++Sendable native gate and writer are test doubles; no native engine or system
++font is loaded, compiled or changed. No app build or IPA is generated.
++"""
+ from pathlib import Path
+ import subprocess
+ import tempfile
+ 
+ from eagle_project_paths import app_source_path
+-from manager_name_test_support import project_previous_manager_name
+ from manager_name_test_support import require_no_manager_dependency
+ 
+-from host_access_contract import normalize_tweaks_host
++ROOT = Path(__file__).resolve().parents[1]
++view = (ROOT / app_source_path("views/tweaks/FontPicker.swift")).read_text()
++host = (ROOT / app_source_path("views/tweaks/TweaksView.swift")).read_text()
++manager = (ROOT / app_source_path("classes/EagleAccessManager.swift")).read_text()
++require_no_manager_dependency(view)
++assert view.count("@ObservedObject var access: EagleFontAccess") == 3
++assert "FontPicker(access: .legacy(manager: mgr))" in host
++assert view.count("access.writeAsync(") == 3
++assert "access.restoreAsync(target: target)" in view
++assert "access.refreshRestorationAvailability()" in view
++assert ".disabled(access.operationInProgress)" in view
++assert "access.lastResultMessage" in view
++print("PASS: font view uses async apply/restore, progress gate and no manager", flush=True)
+ 
+-root = Path(__file__).resolve().parents[1]
+-reference = 'affcaf8'
+-path = app_source_path('views/tweaks/FontPicker.swift')
+-before = subprocess.check_output(['git', 'show', f'{reference}:lara/views/tweaks/FontPicker.swift'], cwd=root, text=True)
+-changes = [
+-    ('@ObservedObject var mgr: laramgr', '@ObservedObject var access: EagleFontAccess', 3),
+-    ('repofontrow(mgr: mgr,', 'repofontrow(access: access,', 1),
+-    ('repoemojirow(mgr: mgr,', 'repoemojirow(access: access,', 1),
+-    ('mgr.logmsg(', 'access.record(', 8),
+-    ('mgr.vfsoverwritefromlocalpath(', 'access.write(', 3),
+-    ('mgr.respring()', 'access.requestRespring()', 1),
+-]
+-for old, new, count in changes:
+-    assert before.count(old) == count, (old, before.count(old))
+-    before = before.replace(old, new)
+-old = '            \t\taccess.record("emoji font must be .ttc, got .\\(localurl.pathExtension)")'
+-new = '                access.record("emoji font must be .ttc, got .\\(localurl.pathExtension)")'
+-assert before.count(old) == 1
+-before = before.replace(old, new)
+-assert before == subprocess.check_output(['git', 'show', f'e0a867d:lara/views/tweaks/FontPicker.swift'], cwd=root, text=True), \
+-    'Font access cut changed UI, file operations, notifications or messages'
+-current = (root / path).read_text()
+-assert current.count('@ObservedObject var access: EagleFontAccess') == 3
+-require_no_manager_dependency(current)
+-assert 'mgr.' not in current
+-host_path = app_source_path('views/tweaks/TweaksView.swift')
+-host = subprocess.check_output(['git', 'show', f'{reference}:lara/views/tweaks/TweaksView.swift'], cwd=root, text=True)
+-old = 'FontPicker(mgr: mgr)'
+-assert host.count(old) == 1
+-assert normalize_tweaks_host(host.replace(old, 'FontPicker(access: .legacy(manager: mgr))')) == project_previous_manager_name((root / host_path).read_text())
+-print('PASS: Font Picker and host parity outside access substitutions', flush=True)
++def declaration(marker):
++    start = manager.index(marker)
++    cursor = manager.index("{", start) + 1
++    depth = 1
++    while depth:
++        depth += (manager[cursor] == "{") - (manager[cursor] == "}")
++        cursor += 1
++    return manager[start:cursor]
+ 
+-swift = r'''
++SWIFT = r'''
+ import Combine
+ import Foundation
+ 
++// These locked test doubles contain no UI manager or actor-bound closures.
++nonisolated final class NativeGate: @unchecked Sendable {
++    static let shared = NativeGate()
++    private let lock = NSLock()
++    private var generation: UInt64 = 1
++    private var occupied = false
++    private var active = 0
++    private var starts = 0
++    private var finishes = 0
++    func snapshot() -> UInt64? { lock.lock(); defer { lock.unlock() }; return occupied ? nil : generation }
++    func begin(_ expected: UInt64? = nil) -> Bool {
++        lock.lock(); defer { lock.unlock() }
++        starts += 1
++        guard !occupied, expected == nil || expected == generation else { return false }
++        active += 1; return true
++    }
++    func end() { lock.lock(); defer { lock.unlock() }; precondition(active > 0); active -= 1; finishes += 1 }
++    func setBusy(_ value: Bool) { lock.lock(); occupied = value; lock.unlock() }
++    func advance() { lock.lock(); generation += 1; lock.unlock() }
++    var counts: (active: Int, starts: Int, finishes: Int) {
++        lock.lock(); defer { lock.unlock() }; return (active, starts, finishes)
++    }
++}
++nonisolated func eagle_rc_lease_snapshot_generation(_ result: UnsafeMutablePointer<UInt64>) -> Bool {
++    guard let value = NativeGate.shared.snapshot() else { return false }
++    result.pointee = value; return true
++}
++nonisolated func eagle_rc_lease_begin_operation_if_generation(_ expected: UInt64) -> Bool { NativeGate.shared.begin(expected) }
++nonisolated func eagle_rc_lease_begin_operation() -> Bool { NativeGate.shared.begin() }
++nonisolated func eagle_rc_lease_end_operation() { NativeGate.shared.end() }
++func eagleSystemBuild() -> String? { "24B156" }
++func devicemachine() -> String { "iPhone17,2" }
++nonisolated enum EagleFontRepositoryTransport { static func isFont(at url: URL) -> Bool { true } }
++nonisolated protocol EaglePrepareEngine: EagleVFSWriteAccess { var identifier: String { get } }
++nonisolated final class WaitPoint: @unchecked Sendable {
++    let arrived = DispatchSemaphore(value: 0)
++    let resume = DispatchSemaphore(value: 0)
++    func pollArrival() -> Bool { arrived.wait(timeout: .now()) == .success }
++    func stop() {
++        arrived.signal()
++        precondition(resume.wait(timeout: .now() + 5) == .success)
++    }
++}
++nonisolated final class Writer: EaglePrepareEngine, @unchecked Sendable {
++    let identifier = "lara"
++    private let lock = NSLock()
++    private var calls = 0
++    private var mainThreadCalls = 0
++    private var pause: WaitPoint?
++    func setPause(_ value: WaitPoint?) { lock.lock(); pause = value; lock.unlock() }
++    var counts: (calls: Int, mainThread: Int) { lock.lock(); defer { lock.unlock() }; return (calls, mainThreadCalls) }
++    func overwriteFile(target: String, source: String) -> Int32 {
++        precondition(!Thread.isMainThread && NativeGate.shared.counts.active > 0)
++        guard eagle_rc_lease_begin_operation() else { return -1 }
++        defer { eagle_rc_lease_end_operation() }
++        lock.lock(); calls += 1; if Thread.isMainThread { mainThreadCalls += 1 }; let waiting = pause; lock.unlock()
++        waiting?.stop()
++        guard let data = try? Data(contentsOf: URL(fileURLWithPath: source)),
++              let previous = try? Data(contentsOf: URL(fileURLWithPath: target)), data.count <= previous.count else { return -1 }
++        var desired = data
++        desired.append(Data(repeating: 0, count: previous.count - data.count))
++        do { try desired.write(to: URL(fileURLWithPath: target)); return 0 } catch { return -1 }
++    }
++    func writeFile(path: String, data: Data) -> Bool { false }
++    func zeroFile(path: String, entireFile: Bool) -> Int32 { -1 }
++}
+ @MainActor final class EagleAccessManager: ObservableObject {
+-    @Published var vfsready = false
+-    var writes: [(String, String)] = []
+-    var messages: [String] = []
+-    var respringCount = 0
+-    var result = false
+-
++    @Published var vfsready = true
++    var dsready = true, fileopinprogress = false, dsrunning = false
++    var vfsrunning = false, sbxrunning = false, rcrunning = false
++    private var prepareEngine: any EaglePrepareEngine
++    private var prepareEngineGeneration = UUID()
++    private var fontOperationID: UUID?
++    var syncWrites = 0, messages: [String] = [], respringCount = 0
++    init(_ engine: any EaglePrepareEngine) { prepareEngine = engine }
++    func replaceGeneration() { prepareEngineGeneration = UUID() }
+     func vfsoverwritefromlocalpath(target: String, source: String) -> Bool {
+-        writes.append((target, source))
+-        return result
++        syncWrites += 1; return false
+     }
+     func logmsg(_ message: String) { messages.append(message) }
+     func respring() { respringCount += 1 }
++__MANAGER_METHODS__
+ }
+-
+ @main struct Checks {
+-    @MainActor static func main() {
+-        let manager = EagleAccessManager()
+-        let other = EagleAccessManager()
+-        let access = EagleFontAccess.legacy(manager: manager)
+-        precondition(access.objectWillChange === manager.objectWillChange)
+-        precondition(!access.isReady && manager.writes.isEmpty && manager.messages.isEmpty)
+-        precondition(!access.write(target: "/font", source: "/source"))
+-        precondition(manager.writes.count == 1 && manager.writes[0].0 == "/font" && manager.writes[0].1 == "/source")
+-        manager.vfsready = true
+-        manager.result = true
+-        precondition(access.isReady)
+-        precondition(access.write(target: "/emoji", source: "/emoji.ttc"))
+-        precondition(manager.writes.count == 2 && manager.writes[1].0 == "/emoji")
+-        precondition(manager.writes[1].1 == "/emoji.ttc")
+-        access.record("font changed")
+-        access.record("emoji changed")
+-        precondition(manager.messages == ["font changed", "emoji changed"])
+-        precondition(manager.respringCount == 0)
+-        access.requestRespring()
+-        precondition(manager.respringCount == 1)
+-        precondition(other.writes.isEmpty && other.messages.isEmpty && other.respringCount == 0)
+-        print("PASS: live readiness, publisher, exact writes/results, logging and explicit respring forwarding")
++    @MainActor static func waitFor(_ point: WaitPoint) async {
++        let deadline = Date().addingTimeInterval(4)
++        while !point.pollArrival() {
++            precondition(Date() < deadline)
++            try? await Task.sleep(nanoseconds: 1_000_000)
++        }
++    }
++    @MainActor static func main() async throws {
++        let scenario = CommandLine.arguments[1]
++        let folder = URL(fileURLWithPath: CommandLine.arguments[2])
++        let target = folder.appendingPathComponent("target.font")
++        let source = folder.appendingPathComponent("selected.font")
++        let backup = folder.appendingPathComponent("backups", isDirectory: true)
++        let original = Data(repeating: 0x41, count: 64)
++        let desired = Data(repeating: 0x42, count: 8) + Data(repeating: 0, count: 56)
++        try original.write(to: target)
++        try Data(desired.prefix(8)).write(to: source)
++        let engine = Writer(), otherEngine = Writer()
++        let manager = EagleAccessManager(engine), other = EagleAccessManager(otherEngine)
++        let transaction = EagleFontTransaction(configuration: .init(
++            directory: backup, identity: "iPhone17,2-24B156", targets: ["standard": target.path]
++        ))
++        let validationPause = WaitPoint(), writerPause = WaitPoint()
++        var finishes = 0
++        let access = EagleFontAccess(
++            objectWillChange: manager.objectWillChange,
++            ready: { manager.vfsready },
++            overwrite: { manager.vfsoverwritefromlocalpath(target: $0, source: $1) },
++            log: { manager.logmsg($0) }, respring: { manager.respring() }, transaction: transaction,
++            validateSource: { _ in
++                precondition(!Thread.isMainThread)
++                if scenario == "cancel-before" { validationPause.stop() }
++                return true
++            },
++            beginSnapshot: {
++                let snapshot = manager.beginFontFileOperation()
++                if scenario == "late-busy" { NativeGate.shared.setBusy(true) }
++                if scenario == "late-generation" { NativeGate.shared.advance() }
++                return snapshot
++            },
++            finishSnapshot: { snapshot in
++                finishes += 1
++                if scenario == "stale-native-finish" { NativeGate.shared.advance() }
++                if scenario == "stale-engine-finish" { manager.replaceGeneration() }
++                if scenario == "lost-readiness" { manager.vfsready = false }
++                return manager.finishFontFileOperation(snapshot)
++            }
++        )
++        var notifications = 0
++        let observation = access.objectWillChange.sink { _ in notifications += 1 }
++        switch scenario {
++        case "apply-restore":
++            let awaited1 = await access.writeAsync(target: target.path, source: source.path)
++            precondition(awaited1)
++            precondition((try! Data(contentsOf: target)) == desired && access.canRestore(target: target.path))
++            precondition(engine.counts.calls == 1 && engine.counts.mainThread == 0)
++            precondition(NativeGate.shared.counts.starts == 2 && NativeGate.shared.counts.finishes == 2)
++            await access.refreshRestorationAvailability()
++            precondition(access.canRestore(target: target.path))
++            let awaited2 = await access.restoreAsync(target: target.path)
++            precondition(awaited2)
++            precondition((try! Data(contentsOf: target)) == original && finishes == 2)
++            access.record("explicit")
++            access.requestRespring()
++            precondition(manager.messages.last == "explicit" && manager.respringCount == 1)
++        case "not-ready":
++            manager.vfsready = false
++            let awaited3 = await access.writeAsync(target: target.path, source: source.path)
++            precondition(!awaited3)
++            precondition(finishes == 0 && NativeGate.shared.counts.starts == 0)
++            precondition(!FileManager.default.fileExists(atPath: backup.path))
++        case "busy":
++            NativeGate.shared.setBusy(true)
++            let awaited4 = await access.writeAsync(target: target.path, source: source.path)
++            precondition(!awaited4)
++            precondition(finishes == 0 && NativeGate.shared.counts.starts == 0)
++            precondition(!FileManager.default.fileExists(atPath: backup.path))
++        case "late-busy", "late-generation":
++            let awaited5 = await access.writeAsync(target: target.path, source: source.path)
++            precondition(!awaited5)
++            precondition(finishes == 1 && NativeGate.shared.counts.starts == 1 && NativeGate.shared.counts.finishes == 0)
++            precondition(!FileManager.default.fileExists(atPath: backup.path))
++            precondition(engine.counts.calls == 0 && (try! Data(contentsOf: target)) == original)
++            NativeGate.shared.setBusy(false)
++        case "stale-native-finish", "stale-engine-finish", "lost-readiness":
++            let awaited6 = await access.writeAsync(target: target.path, source: source.path)
++            precondition(!awaited6)
++            precondition(finishes == 1 && access.lastResultMessage.contains("session changed"))
++            precondition((try! Data(contentsOf: target)) == desired && access.canRestore(target: target.path))
++        case "reentrant", "cancel-after":
++            engine.setPause(writerPause)
++            let operation = Task { await access.writeAsync(target: target.path, source: source.path) }
++            await waitFor(writerPause)
++            precondition(access.operationInProgress && manager.fileopinprogress)
++            // The UI actor must be responsive while the real worker is paused.
++            var pulse = 0
++            await Task { @MainActor in pulse += 1 }.value
++            precondition(pulse == 1)
++            if scenario == "cancel-after" { operation.cancel() }
++            else {
++                let awaited7 = await access.writeAsync(target: target.path, source: source.path)
++                precondition(!awaited7)
++                precondition(manager.beginFontFileOperation() == nil)
++            }
++            writerPause.resume.signal()
++            let awaited8 = await operation.value
++            precondition(awaited8)
++            precondition(finishes == 1 && engine.counts.calls == 1 && (try! Data(contentsOf: target)) == desired)
++        case "cancel-before":
++            let operation = Task { await access.writeAsync(target: target.path, source: source.path) }
++            await waitFor(validationPause)
++            operation.cancel()
++            validationPause.resume.signal()
++            let awaited9 = await operation.value
++            precondition(!awaited9)
++            precondition(finishes == 1 && engine.counts.calls == 0 && (try! Data(contentsOf: target)) == original)
++            precondition(access.lastResultMessage.contains("cancelled") && access.canRestore(target: target.path))
++        case "wrong-token":
++            let captured = manager.beginFontFileOperation()!
++            let otherToken = EagleFontOperationSnapshot(writer: captured.writer,
++                engineGeneration: captured.engineGeneration, engineIdentifier: captured.engineIdentifier,
++                nativeGeneration: captured.nativeGeneration, operationID: UUID())
++            precondition(!manager.finishFontFileOperation(otherToken) && manager.fileopinprogress)
++            precondition(manager.finishFontFileOperation(captured) && !manager.fileopinprogress)
++        case "factory":
++            let live = EagleFontAccess.legacy(manager: manager)
++            precondition(live.objectWillChange === manager.objectWillChange)
++            precondition(!live.write(target: EagleFontTargets.standard, source: source.path),
++                         "Production must reject the synchronous protected entry point")
++            precondition(NativeGate.shared.counts.starts == 0)
++            let awaited10 = await live.writeAsync(target: target.path, source: source.path)
++            precondition(!awaited10)
++            precondition(engine.counts.calls == 0 && manager.syncWrites == 0,
++                         "The production transaction may not select an invented font destination")
++            precondition((try! Data(contentsOf: target)) == original)
++        default: fatalError("Unknown scenario")
++        }
++        precondition(!access.operationInProgress && !manager.fileopinprogress && NativeGate.shared.counts.active == 0)
++        precondition(manager.syncWrites == 0 && other.syncWrites == 0 && other.messages.isEmpty && other.respringCount == 0)
++        precondition(otherEngine.counts.calls == 0)
++        if scenario == "apply-restore" { precondition(notifications > 0) }
++        withExtendedLifetime(observation) {}
++        print("PASS: font worker \(scenario)")
+     }
+ }
+ '''
+-with tempfile.TemporaryDirectory(prefix='eagle-font-access-') as directory:
++
++SCENARIOS = ["apply-restore", "not-ready", "busy", "late-busy", "late-generation",
++             "stale-native-finish", "stale-engine-finish", "lost-readiness",
++             "reentrant", "cancel-before", "cancel-after", "wrong-token", "factory"]
++SOURCES = ["EagleCore/Access/EagleVFSWriteAccess.swift", "EagleCore/Access/EagleVFSOperationGate.swift",
++           "EagleCore/Fonts/EagleFontTargets.swift", "EagleCore/Fonts/EagleFontTransaction.swift",
++           "EagleCore/Fonts/EagleFontOperationSnapshot.swift", "EagleServices/Fonts/EagleFontAccess.swift"]
++methods = declaration("func beginFontFileOperation()") + "\n" + declaration("func finishFontFileOperation(")
++with tempfile.TemporaryDirectory(prefix="eagle-font-worker-") as directory:
+     folder = Path(directory)
+-    source = folder / 'Checks.swift'
+-    source.write_text(swift)
+-    binary = folder / 'verify'
++    harness = folder / "Checks.swift"
++    harness.write_text(SWIFT.replace("__MANAGER_METHODS__", methods))
++    # Also typecheck the real UIKit background-assertion branch. This creates
++    # no app, executable or IPA for iOS and never runs the native transport.
++    sdk = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], text=True).strip()
+     subprocess.run([
+-        'xcrun', 'swiftc', '-swift-version', '5', '-default-isolation', 'MainActor',
+-        '-strict-concurrency=complete', '-warnings-as-errors', '-parse-as-library',
+-        str(root / app_source_path('EagleServices/Fonts/EagleFontAccess.swift')),
+-        str(source), '-o', str(binary),
+-    ], check=True)
+-    subprocess.run([str(binary)], check=True, timeout=20)
++        "xcrun", "swiftc", "-typecheck", "-swift-version", "5", "-default-isolation", "MainActor",
++        "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
++        "-sdk", sdk, "-target", "arm64e-apple-ios16.0",
++        *(str(ROOT / app_source_path(source)) for source in SOURCES), str(harness),
++    ], check=True, timeout=60)
++    for disabled in [False, True]:
++        binary = folder / ("verify-disabled" if disabled else "verify")
++        flags = ["-D", "DISABLE_REMOTECALL"] if disabled else []
++        subprocess.run([
++            "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
++            "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library", *flags,
++            *(str(ROOT / app_source_path(source)) for source in SOURCES),
++            str(harness), "-o", str(binary),
++        ], check=True, timeout=60)
++        for scenario in SCENARIOS:
++            fixture = folder / (("disabled-" if disabled else "") + scenario)
++            fixture.mkdir()
++            subprocess.run([str(binary), scenario, str(fixture)], check=True, timeout=15)
+diff --git a/scripts/verify_font_targets.py b/scripts/verify_font_targets.py
+index 8fe30ffc..82b17551 100644
+--- a/scripts/verify_font_targets.py
++++ b/scripts/verify_font_targets.py
+@@ -66,10 +66,10 @@ assert before == subprocess.check_output(['git', 'show', f'd281128:{historic_vie
+     'Reference cut changed font picker flow, destination selection or writes'
+ current = (root / view_path).read_text()
+ for target, count in [
+-    ('EagleFontTargets.standard', 2),
+-    ('EagleFontTargets.mono', 1),
+-    ('EagleFontTargets.italic', 1),
+-    ('EagleFontTargets.emoji', 1),
++    ('EagleFontTargets.standard', 3),
++    ('EagleFontTargets.mono', 2),
++    ('EagleFontTargets.italic', 2),
++    ('EagleFontTargets.emoji', 2),
+ ]:
+     assert current.count(target) == count, target
+ assert all(old not in current for old in ('laramgr.fontpath', 'laramgr.monofontpath', 'laramgr.italicfontpath',

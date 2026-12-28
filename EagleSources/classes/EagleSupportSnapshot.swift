@@ -117,6 +117,8 @@ enum EagleSupportSnapshot {
             rendererBlock = "blocked [simulator]"
         } else if route?.engineID == EagleTerminusKernelRoute.engineID {
             rendererBlock = "blocked [Terminus SpringBoard renderer not connected]"
+        } else if route?.engineID == EagleLaraKernelRoute.engineID {
+            rendererBlock = "blocked [Lara SpringBoard renderer not implemented]"
         } else if !(support ?? eagleSupportAssessment()).allowsPrepare {
             rendererBlock = "blocked [Prepare admission]"
         } else {
@@ -138,7 +140,9 @@ enum EagleSupportSnapshot {
         return ([
             "Selected access route: \(accessRouteText(version: version, machine: modelIdentifier, systemBuild: sysctlString("kern.osversion")))",
             "Prepare stage: \(prepareStage)",
+            "Prepared engine (app flag): \(manager.preparedEngineIdentifier ?? "none")",
             "Kernel offset data present (app flag): \(manager.hasOffsets)",
+            "VFS ready (app flag): \(manager.vfsready)",
             "Sandbox ready (app flag): \(manager.sbxready)",
             "SpringBoard session ready (app flag): \(manager.rcready)",
             "Remote call safety locked: \(manager.rcSafetyLocked)",
@@ -189,6 +193,8 @@ enum EagleSupportSnapshot {
             rendererBlock = "blocked [simulator]"
         } else if accessRoute.hasPrefix("terminus:") {
             rendererBlock = "blocked [Terminus SpringBoard renderer not connected]"
+        } else if accessRoute.hasPrefix("lara:") {
+            rendererBlock = "blocked [Lara SpringBoard renderer not implemented]"
         } else if !support.allowsPrepare {
             rendererBlock = "blocked [Prepare admission]"
         } else {

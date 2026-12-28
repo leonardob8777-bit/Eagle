@@ -45,7 +45,10 @@ struct EaglePosterBoardDiagnosticService {
                 let before = try engine.verifyAccess()
                 try engine.restoreDescriptor(at: destination)
                 let after = try engine.verifyAccess()
-                let status = EagleLocalization.text(
+                let status = engine.identifier == "lara" ? EagleLocalization.text(
+                    en: "Eagle's recorded wallpaper operation was recovered and its owned files remain in Eagle's recovery folder. Check Wallpapers for the visible result.",
+                    es: "Se recuperó la operación de fondo registrada por Eagle y sus archivos propios se conservan en la carpeta de recuperación de Eagle. Comprueba el resultado visible en Fondos."
+                ) : EagleLocalization.text(
                     en: "Restore request for \(destination.lastPathComponent) returned without error. The exact descriptor removal and visible wallpaper effect are unverified.",
                     es: "La solicitud de restauración de \(destination.lastPathComponent) terminó sin error. No se han comprobado la eliminación de ese descriptor ni el efecto visible en el fondo."
                 )

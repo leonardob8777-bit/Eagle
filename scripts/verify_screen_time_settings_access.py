@@ -27,7 +27,20 @@ changes = [
 for old, new in changes:
     assert before.count(old) == 1, old
     before = before.replace(old, new)
-assert before.replace('LaraL10n.', 'EagleLocalization.') == (root / path).read_text(), 'Screen Time UI, queue, persistence or readback changed'
+before = before.replace('LaraL10n.', 'EagleLocalization.')
+before = before.replace(
+    'Text(EagleLocalization.text(en: "Preferences backup", es: "Copia de preferencias"))',
+    'Text(access.usesLaraConfigurationFiles\n'
+    '                        ? EagleLocalization.text(en: "Configuration backup", es: "Copia de configuración")\n'
+    '                        : EagleLocalization.text(en: "Preferences backup", es: "Copia de preferencias"))'
+).replace(
+    'Text(EagleLocalization.text(\n                    en: "Uses the existing Screen Time',
+    'Text(access.usesLaraConfigurationFiles ? EagleLocalization.text(\n'
+    '                    en: "Lara saves and verifies the selected launchd entries with a configuration backup. It does not delete preferences or stop services. Reboot to apply the configuration.",\n'
+    '                    es: "Lara guarda y verifica las entradas seleccionadas de launchd con una copia de configuración. No borra preferencias ni detiene servicios. Reinicia para aplicar la configuración."\n'
+    '                ) : EagleLocalization.text(\n                    en: "Uses the existing Screen Time'
+)
+assert before == (root / path).read_text(), 'Screen Time UI, queue, persistence or readback changed'
 path = app_source_path('views/tweaks/TweaksView.swift')
 before = subprocess.check_output(['git', 'show', f'{reference}:lara/views/tweaks/TweaksView.swift'], cwd=root, text=True)
 before = before.replace('VarCleanView()', 'VarCleanView(access: .legacy(manager: mgr))')

@@ -24,7 +24,15 @@ changes = [
 for old, new in changes:
     assert before.count(old) == 1, old
     before = before.replace(old, new)
-assert before.replace('LaraL10n.', 'EagleLocalization.') == (root / path).read_text(), "OTA queue, state, readback or presentation changed"
+before = before.replace('LaraL10n.', 'EagleLocalization.')
+before = before.replace(
+    'Text(EagleLocalization.text(\n                    en: "Changes launchd',
+    'Text(access.usesLaraConfigurationFiles ? EagleLocalization.text(\n'
+    '                    en: "Lara saves and verifies only the four OTA launchd entries, with an original configuration backup. It does not stop running services. Reboot to apply the configuration.",\n'
+    '                    es: "Lara guarda y verifica sólo las cuatro entradas OTA de launchd, con una copia de la configuración original. No detiene servicios en ejecución. Reinicia para aplicar la configuración."\n'
+    '                ) : EagleLocalization.text(\n                    en: "Changes launchd'
+)
+assert before == (root / path).read_text(), "OTA queue, state, readback or presentation changed"
 path = app_source_path("views/tweaks/TweaksView.swift")
 before = subprocess.check_output(["git", "show", f"{reference}:lara/views/tweaks/TweaksView.swift"], cwd=root, text=True)
 before = before.replace('VarCleanView()', 'VarCleanView(access: .legacy(manager: mgr))')

@@ -113,6 +113,11 @@ nonisolated final class RecordingAccess: EaglePosterBoardAccess, @unchecked Send
             }
             precondition(logs.count == 2)
         }
+        let lara = RecordingAccess(identifier: "lara")
+        let recoveredLara = await service.restore(engine: lara, destination: destination, method: "prepared-lara")
+        precondition(lara.snapshot() == ["diagnose:prepared-lara", "verify", "restore:/receipt/item", "verify"])
+        precondition(recoveredLara.contains("owned files remain in Eagle's recovery folder") &&
+                     recoveredLara.contains("Check Wallpapers for the visible result"))
         let languageChecks: [(EagleLanguage, String, String, String)] = [
             (.english, "are unverified", "Access before", "Access after"),
             (.spanish, "No se han comprobado", "Acceso antes", "Acceso después"),

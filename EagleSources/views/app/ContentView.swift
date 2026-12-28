@@ -55,7 +55,11 @@ struct ContentView: View {
     private var AlertsSection: some View {
         Section {
             if !mgr.hasOffsets {
-                PlainAlert(title: "No offsets found!", icon: "exclamationmark.triangle.fill", text: "Kernelcache offsets are missing. Click \"Run Exploit\" and then fetch the offsets.")
+                if mgr.usesEngineCompatibility {
+                    PlainAlert(title: "Compatibility not verified", icon: "exclamationmark.triangle.fill", text: "Complete Prepare to verify the selected engine's compatibility data.")
+                } else {
+                    PlainAlert(title: "No offsets found!", icon: "exclamationmark.triangle.fill", text: "Kernelcache offsets are missing. Click \"Run Exploit\" and then fetch the offsets.")
+                }
             }
         }
     }
@@ -105,7 +109,17 @@ struct ContentView: View {
                 )
             }
             
-            if !mgr.hasOffsets {
+            if !mgr.hasOffsets && mgr.usesEngineCompatibility {
+                Button("Verify Compatibility") {
+                    guard !dlingkcache else { return }
+                    dlingkcache = true
+                    mgr.resolveEngineCompatibility { verified in
+                        dlingkcache = false
+                        if !verified { mgr.logmsg("Selected engine compatibility verification failed") }
+                    }
+                }
+                .disabled(dlingkcache || !mgr.dsready)
+            } else if !mgr.hasOffsets {
                 Button {
                     guard !dlingkcache else { return }
                     dlingkcache = true

@@ -28,7 +28,9 @@ public func lara_swift_ed25519_verify(_ pub: UnsafePointer<UInt8>,
     return key.isValidSignature(signature, for: message)
 }
 
-final class LKProfileUpdater {
+// Profile fetching and signature checks run on the native worker, never the
+// UI actor. The only stored dependency is an immutable, thread-safe URLSession.
+nonisolated final class LKProfileUpdater: Sendable {
     static let shared = LKProfileUpdater()
 
     static let primaryBase = "https://lara-f2.pages.dev/v1"

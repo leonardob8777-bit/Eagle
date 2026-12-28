@@ -12,6 +12,7 @@ enum EagleAccessState: Equatable {
 
 struct EagleAccessView: View {
     @ObservedObject private var mgr = EagleAccessManager.shared
+    @ObservedObject private var laraProbe = EagleLaraKernelProbe.shared
     @Environment(\.colorScheme) private var colorScheme
     @State private var state: EagleAccessState = .idle
 #if EAGLE_A18_PREPARE_LAB
@@ -287,6 +288,7 @@ struct EagleAccessView: View {
     }
 
     private var isBusy: Bool {
+        if laraProbe.running { return true }
         if case .preparing = state { return true }
         #if !DISABLE_REMOTECALL
         if mgr.rcrunning { return true }
@@ -326,6 +328,9 @@ struct EagleAccessView: View {
 #endif
 
     private var buttonTitle: String {
+        if laraProbe.running {
+            return EagleLocalization.text(en: "Checking lara…", es: "Comprobando lara…")
+        }
         if isBusy { return EagleLocalization.text(en: "Preparing…", es: "Preparando…") }
         if isdebugged() { return EagleLocalization.text(en: "Disconnect Xcode", es: "Desconecta Xcode") }
 #if EAGLE_A18_PREPARE_LAB
@@ -388,6 +393,10 @@ struct EagleAccessView: View {
         ), nil)
 
         if mgr.dsready {
+            if mgr.usesEngineCompatibility {
+                resolveOffsetsAndOpenSandbox()
+                return
+            }
             guard prepareAdmission.canResumeLegacyCompatibility(
                 preparedEngineIdentifier: mgr.preparedEngineIdentifier
             ) else {
@@ -616,6 +625,11 @@ struct EagleAccessView: View {
     }
 
     private func resolveOffsetsAndOpenSandbox(cacheReservation existingReservation: UUID? = nil) {
+        if mgr.usesEngineCompatibility {
+            if let existingReservation { EagleKernelCacheOperation.finish(existingReservation) }
+            resolvePreparedEngineCompatibility()
+            return
+        }
         guard prepareAdmission.canResumeLegacyCompatibility(
             preparedEngineIdentifier: mgr.preparedEngineIdentifier
         ) else {
@@ -663,6 +677,43 @@ struct EagleAccessView: View {
                             es: "No fue posible preparar los datos de compatibilidad."
                         ))
                 }
+            }
+        }
+    }
+
+    /// Lara applies its signed profile before native entry. Verify that same
+    /// live session, then finish VFS before opening sandbox access.
+    private func resolvePreparedEngineCompatibility() {
+        guard prepareAdmission.canStartFullPrepare,
+              mgr.preparedEngineIdentifier == prepareAdmission.route?.engineID else {
+            failUnavailableCompatibilityPipeline()
+            return
+        }
+        state = .preparing(EagleLocalization.text(
+            en: "Verifying compatibility data",
+            es: "Verificando los datos de compatibilidad"
+        ), nil)
+        mgr.resolveEngineCompatibility { verified in
+            guard verified else {
+                state = .failed(EagleLocalization.text(
+                    en: "The selected engine could not verify its compatibility data.",
+                    es: "El motor seleccionado no pudo verificar sus datos de compatibilidad."
+                ))
+                return
+            }
+            state = .preparing(EagleLocalization.text(
+                en: "Preparing file access",
+                es: "Preparando el acceso a archivos"
+            ), nil)
+            mgr.vfsinit { ready in
+                guard ready else {
+                    state = .failed(EagleLocalization.text(
+                        en: "File access could not be verified. The device is not fully prepared.",
+                        es: "No se pudo verificar el acceso a archivos. La preparación no está completa."
+                    ))
+                    return
+                }
+                openSandbox()
             }
         }
     }

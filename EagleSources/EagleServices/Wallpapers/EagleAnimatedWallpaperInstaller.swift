@@ -43,7 +43,10 @@ final class EagleAnimatedWallpaperInstaller: ObservableObject {
 
     func install(movie: EagleWallpaperMovie, autoReverses: Bool) {
         let prepared = access.isPrepared()
+        let selectedEngine = EaglePosterBoardAccesses.selected
+        let laraEngine: (any EaglePosterBoardAccess)? = selectedEngine.identifier == "lara" ? selectedEngine : nil
         guard !isWorking, prepared || EaglePosterBoardUUID.allowsInstallWithoutPreparing else { return }
+        if let laraEngine, !laraEngine.canAttemptAccess { return }
 
         cancellation.reset()
 
@@ -80,19 +83,32 @@ final class EagleAnimatedWallpaperInstaller: ObservableObject {
                     self.progressLabel = EagleLocalization.text(en: "Adding to Wallpapers", es: "Agregando a Fondos")
                 }
 
-                _ = try PosterBoardWriter.install(descriptor: build.descriptorURL)
+                if let laraEngine {
+                    let proof = try laraEngine.verifyAccess()
+                    guard proof.canRead, proof.canWrite, proof.writeProbeVerified else {
+                        throw AnimatedWallpaperError.posterBoardUnavailable
+                    }
+                    _ = try laraEngine.installDescriptor(build.descriptorURL,
+                                                        provider: PosterBoardWriter.collectionsExtension)
+                } else {
+                    _ = try PosterBoardWriter.install(descriptor: build.descriptorURL)
+                }
 
                 await MainActor.run {
                     // As in the gallery: the refresh only on the prepared route (Coconut does none).
-                    if prepared {
+                    if prepared && laraEngine == nil {
                         let refreshed = self.access.refreshCollections()
                         self.access.record("(wallpaper) collection refresh requested, success=\(refreshed)")
                     }
                     self.progress = 1
                     self.progressLabel = EagleLocalization.text(en: "Done", es: "Listo")
                     self.didInstall = true
-                    self.resultMessage = prepared
+                    self.resultMessage = laraEngine != nil
                         ? EagleLocalization.text(
+                            en: "Imported and read back through prepared lara access. Check it in Wallpapers. Gallery Restore retains Eagle's recorded files in its recovery folder.",
+                            es: "Se importó y leyó mediante el acceso preparado de lara. Compruébalo en Fondos. Restaurar en Galería conserva los archivos registrados por Eagle en su carpeta de recuperación."
+                        )
+                        : prepared ? EagleLocalization.text(
                             en: "Imported and verified. Open Wallpapers, select the new wallpaper, then close Wallpapers from the app switcher if it does not appear immediately.",
                             es: "Importado y verificado. Abre Fondos, selecciona el fondo nuevo y, si no aparece de inmediato, cierra Fondos desde el selector de apps."
                         )

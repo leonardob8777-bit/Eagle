@@ -11,8 +11,36 @@ import Foundation
     static var allowsInstallWithoutPreparing = false
 }
 nonisolated enum AnimatedWallpaperError: LocalizedError {
-    case cancelled
+    case cancelled, posterBoardUnavailable
     var errorDescription: String? { "cancelled" }
+}
+nonisolated struct EaglePosterBoardAccessResult: Sendable {
+    let canRead: Bool, canWrite: Bool, writeProbeVerified: Bool
+}
+nonisolated protocol EaglePosterBoardAccess: Sendable {
+    var identifier: String { get }
+    @MainActor var canAttemptAccess: Bool { get }
+    func verifyAccess() throws -> EaglePosterBoardAccessResult
+    func installDescriptor(_ descriptor: URL, provider: String) throws -> Bool
+}
+nonisolated struct FixtureLaraPosterAccess: EaglePosterBoardAccess {
+    let identifier: String
+    let canAttemptAccess: Bool
+    func verifyAccess() throws -> EaglePosterBoardAccessResult {
+        EaglePosterBoardAccessResult(canRead: true, canWrite: true, writeProbeVerified: true)
+    }
+    func installDescriptor(_ descriptor: URL, provider: String) throws -> Bool {
+        precondition(identifier == "lara" && provider == PosterBoardWriter.collectionsExtension)
+        FixtureWrites.shared.append(descriptor)
+        return true
+    }
+}
+@MainActor enum EaglePosterBoardAccesses {
+    static var identifier = "darksword"
+    static var available = true
+    static var selected: any EaglePosterBoardAccess {
+        FixtureLaraPosterAccess(identifier: identifier, canAttemptAccess: available)
+    }
 }
 actor BuildGate {
     static let shared = BuildGate()
@@ -62,6 +90,7 @@ nonisolated final class FixtureWrites: @unchecked Sendable {
     func snapshot() -> [URL] { lock.withLock { destinations } }
 }
 nonisolated enum PosterBoardWriter {
+    static let collectionsExtension = "com.apple.WallpaperKit.CollectionsPoster"
     static func install(descriptor: URL) throws -> Bool {
         FixtureWrites.shared.append(descriptor)
         return true
@@ -128,6 +157,20 @@ nonisolated enum PosterBoardWriter {
         while FileManager.default.fileExists(atPath: allWrites[1].deletingLastPathComponent().path) {
             await Task.yield()
         }
-        print("PASS: preparation admission, busy guard, cancellation, retry, saved UUID route and temporary cleanup")
+        while installer.isWorking { await Task.yield() }
+        await BuildGate.shared.reset()
+        prepared = true
+        EaglePosterBoardAccesses.identifier = "lara"
+        EaglePosterBoardAccesses.available = false
+        installer.install(movie: movie, autoReverses: true)
+        precondition(!installer.isWorking, "Unprepared Lara provider entered the builder")
+        EaglePosterBoardAccesses.available = true
+        events = []
+        installer.install(movie: movie, autoReverses: true)
+        await BuildGate.shared.release()
+        while installer.isWorking { await Task.yield() }
+        precondition(installer.didInstall && !events.contains("refresh") && events.contains("picker"))
+        precondition(FixtureWrites.shared.snapshot().count == 3, "Lara creator did not use the selected provider")
+        print("PASS: creator legacy flow, Lara provider capture, native proof, picker and cleanup")
     }
 }

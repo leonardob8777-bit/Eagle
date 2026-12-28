@@ -6,6 +6,21 @@ nonisolated struct EagleScreenTimeSettingsAccess: Sendable {
     let readBackupState: @Sendable () -> EagleFileExistenceState
     let disable: @Sendable (_ agent: Bool, _ usage: Bool, _ homed: Bool, _ family: Bool) -> Bool
     let enable: @Sendable () -> Bool
+    let usesLaraConfigurationFiles: Bool
+
+    init(
+        readConfiguration: @escaping @Sendable () -> EagleLaunchdConfigurationState?,
+        readBackupState: @escaping @Sendable () -> EagleFileExistenceState,
+        disable: @escaping @Sendable (Bool, Bool, Bool, Bool) -> Bool,
+        enable: @escaping @Sendable () -> Bool,
+        usesLaraConfigurationFiles: Bool = false
+    ) {
+        self.readConfiguration = readConfiguration
+        self.readBackupState = readBackupState
+        self.disable = disable
+        self.enable = enable
+        self.usesLaraConfigurationFiles = usesLaraConfigurationFiles
+    }
 
     static let live = EagleScreenTimeSettingsAccess(
         readConfiguration: {

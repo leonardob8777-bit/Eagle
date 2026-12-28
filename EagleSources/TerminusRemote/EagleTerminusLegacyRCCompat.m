@@ -106,6 +106,22 @@ uint64_t kread_smrptr(uint64_t va)
     return value;
 }
 
+// Additive checked 64-bit read: exposes the status that kread64() discards.
+// Built on kreadbuf (which preserves krw_kreadbuf's status) rather than calling
+// krw_kreadbuf again, so the carrier read is not duplicated.  Follows the same
+// contract as darksword.h's ds_kread64_checked: *out is left unchanged on
+// failure, so a successfully read zero is distinct from a failed read.
+// Returns 0 on success, non-zero on failure.  Existing wrappers are untouched.
+int terminus_kread64_checked(uint64_t va, uint64_t *out)
+{
+    if (!out) return -1;
+    uint64_t value = 0;
+    int status = kreadbuf(va, &value, sizeof(value));
+    if (status != 0) return status;
+    *out = value;
+    return 0;
+}
+
 // The app has no page-table walk; kread/kwrite report unmapped addresses
 // themselves.  Keep the call sites' canonical-range guard meaningful.
 uint64_t kvtophys(uint64_t va)

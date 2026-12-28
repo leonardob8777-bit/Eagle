@@ -45,7 +45,7 @@ struct EaglePrepareRunCoordinator {
                 EaglePrepareAttemptJournal.mark(
                     attemptID,
                     stage: .armed,
-                    detail: "cleaning previous remote session before DarkSword"
+                    detail: "cleaning previous remote session before \(engine.identifier)"
                 )
                 if remoteFactoryAdapter.destroy(previousSession) != 0 {
                     eagle_rc_lease_abort_prepare(nativeLeaseToken)
@@ -53,7 +53,7 @@ struct EaglePrepareRunCoordinator {
                     EaglePrepareAttemptJournal.finish(
                         attemptID,
                         succeeded: false,
-                        detail: "previous remote session cleanup failed; DarkSword was not entered"
+                        detail: "previous remote session cleanup failed; \(engine.identifier) was not entered"
                     )
                     DispatchQueue.main.async {
                         if let previousSession = failedHandoff.take() {
@@ -78,7 +78,7 @@ struct EaglePrepareRunCoordinator {
                 EaglePrepareAttemptJournal.finish(
                     attemptID,
                     succeeded: false,
-                    detail: "native RemoteCall lease remained occupied before DarkSword"
+                    detail: "native RemoteCall lease remained occupied before \(engine.identifier)"
                 )
                 DispatchQueue.main.async {
                     guard let host else {
@@ -125,6 +125,7 @@ struct EaglePrepareRunCoordinator {
         host: any EaglePrepareRunHost,
         completion: ((Bool) -> Void)?
     ) {
+        let logPrefix = engine.identifier == EagleLegacyDarkSwordRoute.engineID ? "ds" : engine.identifier
         host.installPrepareEngine(engine)
         engine.configureCallbacks(
             log: { [weak host] message in host?.enqueueDSLog(message) },
@@ -156,7 +157,7 @@ struct EaglePrepareRunCoordinator {
             EaglePrepareAttemptJournal.mark(
                 attemptID,
                 stage: .darkSwordRunning,
-                detail: "native exploit entered"
+                detail: "\(engine.identifier) native exploit entered"
             )
             let result: Int32
             if let handoff = engine as? any EaglePrepareNativeLeaseHandoff {
@@ -220,17 +221,17 @@ struct EaglePrepareRunCoordinator {
                     host.dsfailed = false
                     host.kernbase = nativeResult.kernelBase
                     host.kernslide = nativeResult.kernelSlide
-                    host.logmsg("\n(ds) exploit success!")
-                    host.logmsg(String(format: "(ds) kernel_base:  0x%llx", host.kernbase))
-                    host.logmsg(String(format: "(ds) kernel_slide: 0x%llx\n", host.kernslide))
-                    globallogger.log("(ds) exploit success!")
-                    globallogger.log(String(format: "(ds) kernel_base:  0x%llx", host.kernbase))
-                    globallogger.log(String(format: "(ds) kernel_slide: 0x%llx", host.kernslide))
+                    host.logmsg("\n(\(logPrefix)) exploit success!")
+                    host.logmsg(String(format: "(\(logPrefix)) kernel_base:  0x%llx", host.kernbase))
+                    host.logmsg(String(format: "(\(logPrefix)) kernel_slide: 0x%llx\n", host.kernslide))
+                    globallogger.log("(\(logPrefix)) exploit success!")
+                    globallogger.log(String(format: "(\(logPrefix)) kernel_base:  0x%llx", host.kernbase))
+                    globallogger.log(String(format: "(\(logPrefix)) kernel_slide: 0x%llx", host.kernslide))
                     globallogger.divider()
                     EaglePrepareAttemptJournal.mark(
                         attemptID,
                         stage: .darkSwordReady,
-                        detail: "kernel primitive verified"
+                        detail: "\(engine.identifier) kernel primitive verified"
                     )
                 } else {
                     host.dsfailed = true
@@ -240,7 +241,7 @@ struct EaglePrepareRunCoordinator {
                     EaglePrepareAttemptJournal.finish(
                         attemptID,
                         succeeded: false,
-                        detail: "DarkSword returned without a verified primitive"
+                        detail: "\(engine.identifier) returned without a verified primitive"
                     )
                 }
                 host.dsprogress = 1.0

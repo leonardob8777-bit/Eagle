@@ -58,6 +58,39 @@ for old, new in (
 ):
     assert expected.count(old) == 1, old
     expected = expected.replace(old, new, 1)
+# The prepared Lara branch captures a Sendable provider before leaving the UI
+# actor. The preserved default branch still executes the original writer.
+expected = expected.replace(
+    "        let prepared = access.isPrepared()\n        guard !isWorking, prepared || EaglePosterBoardUUID.allowsInstallWithoutPreparing else { return }",
+    "        let prepared = access.isPrepared()\n"
+    "        let selectedEngine = EaglePosterBoardAccesses.selected\n"
+    "        let laraEngine: (any EaglePosterBoardAccess)? = selectedEngine.identifier == \"lara\" ? selectedEngine : nil\n"
+    "        guard !isWorking, prepared || EaglePosterBoardUUID.allowsInstallWithoutPreparing else { return }\n"
+    "        if let laraEngine, !laraEngine.canAttemptAccess { return }", 1
+)
+expected = expected.replace(
+    "                _ = try PosterBoardWriter.install(descriptor: build.descriptorURL)",
+    "                if let laraEngine {\n"
+    "                    let proof = try laraEngine.verifyAccess()\n"
+    "                    guard proof.canRead, proof.canWrite, proof.writeProbeVerified else {\n"
+    "                        throw AnimatedWallpaperError.posterBoardUnavailable\n"
+    "                    }\n"
+    "                    _ = try laraEngine.installDescriptor(build.descriptorURL,\n"
+    "                                                        provider: PosterBoardWriter.collectionsExtension)\n"
+    "                } else {\n"
+    "                    _ = try PosterBoardWriter.install(descriptor: build.descriptorURL)\n"
+    "                }", 1
+)
+expected = expected.replace("                    if prepared {\n", "                    if prepared && laraEngine == nil {\n", 1)
+expected = expected.replace(
+    "                    self.resultMessage = prepared\n                        ? EagleLocalization.text(",
+    "                    self.resultMessage = laraEngine != nil\n"
+    "                        ? EagleLocalization.text(\n"
+    "                            en: \"Imported and read back through prepared lara access. Check it in Wallpapers. Gallery Restore retains Eagle's recorded files in its recovery folder.\",\n"
+    "                            es: \"Se importó y leyó mediante el acceso preparado de lara. Compruébalo en Fondos. Restaurar en Galería conserva los archivos registrados por Eagle en su carpeta de recuperación.\"\n"
+    "                        )\n"
+    "                        : prepared ? EagleLocalization.text(", 1
+)
 assert installer.read_text() == "import Combine\nimport Foundation\n\n" + expected.rstrip() + "\n"
 view = (repo / view_path).read_text()
 assert view.count("@StateObject private var installer = EagleAnimatedWallpaperInstaller(access: .live)") == 1

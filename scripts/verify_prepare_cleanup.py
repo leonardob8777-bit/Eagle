@@ -66,6 +66,10 @@ struct EagleAccessContext {
 enum EagleAccessScope { case fullPrepare, kernelStageOnly }
 struct EagleAccessRoute { let engineID: String; let scope: EagleAccessScope }
 enum EagleLegacyDarkSwordRoute { static let engineID = "darksword" }
+enum EagleLaraKernelRoute { static let engineID = "lara" }
+// This fixture exercises the unchanged DarkSword cleanup scenarios only.
+// Lara's selected-engine flow is covered by verify_prepare_view_provider_admission.
+typealias EagleLaraPrepareEngine = EagleDarkSwordPrepareEngine
 var selectedEngineID = EagleLegacyDarkSwordRoute.engineID
 var selectedScope = EagleAccessScope.fullPrepare
 enum EagleAccessComposition {
@@ -387,6 +391,7 @@ final class EagleAccessManager {
     var kaccessready = false
     var kaccesserror: String?, testresult: String?
     var hasOffsets = false
+    var usesEngineCompatibility = false
     var vfsready = false, vfsattempted = false, vfsfailed = false, vfsrunning = false
     var sbxready = false, sbxattempted = false, sbxfailed = false, sbxrunning = false
     var vfsprogress = 0.0 { didSet { Events.shared.append("vfs-progress:\(vfsprogress)") } }

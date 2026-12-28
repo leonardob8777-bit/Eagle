@@ -256,11 +256,24 @@ struct AuraStudioView: View {
     }
 
     private var selectedCapabilityTitle: String {
-        capabilityPresentation.selectedCapabilityTitle
+        if laraEffectsPending {
+            return EagleLocalization.text(en: "Aura preview with lara", es: "Vista previa de Aura con lara")
+        }
+        return capabilityPresentation.selectedCapabilityTitle
     }
 
     private var selectedCapabilityDescription: String {
-        capabilityPresentation.selectedCapabilityDescription
+        if laraEffectsPending {
+            return EagleLocalization.text(
+                en: "The lara session is active. Aura still needs support for applying and restoring its effects on the Home Screen and Island.",
+                es: "La sesión de lara está activa. Aura aún necesita soporte para aplicar y restaurar sus efectos en Inicio y en Island."
+            )
+        }
+        return capabilityPresentation.selectedCapabilityDescription
+    }
+
+    private var laraEffectsPending: Bool {
+        !applySafetyBlocked && !mgr.rcSafetyLocked && mgr.preparedEngineIdentifier == "lara"
     }
 
     private var capabilityPresentation: EagleAuraStudioCapability {

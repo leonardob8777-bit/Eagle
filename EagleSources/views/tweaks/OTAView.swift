@@ -84,7 +84,10 @@ struct OTAView: View {
                     icon: "wrench.and.screwdriver"
                 )
             } footer: {
-                Text(EagleLocalization.text(
+                Text(access.usesLaraConfigurationFiles ? EagleLocalization.text(
+                    en: "Lara saves and verifies only the four OTA launchd entries, with an original configuration backup. It does not stop running services. Reboot to apply the configuration.",
+                    es: "Lara guarda y verifica sólo las cuatro entradas OTA de launchd, con una copia de la configuración original. No detiene servicios en ejecución. Reinicia para aplicar la configuración."
+                ) : EagleLocalization.text(
                     en: "Changes launchd's disabled.plist through the existing system operation. Eagle verifies the resulting configuration afterward.",
                     es: "Modifica disabled.plist de launchd mediante la operación existente del sistema. Eagle verifica después la configuración resultante."
                 ))

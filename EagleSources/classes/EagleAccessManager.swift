@@ -18,6 +18,16 @@ final class EagleAccessManager: ObservableObject {
     var preparedEngineIdentifier: String? {
         dsready ? prepareEngine.identifier : nil
     }
+    var canUseLegacyKernelCacheTools: Bool {
+        let context = EagleAccessContext(
+            version: ProcessInfo.processInfo.operatingSystemVersion,
+            machine: devicemachine(), systemBuild: eagleSystemBuild()
+        )
+        return EagleLegacyEngineToolAdmission.allowsKernelCacheTools(
+            route: EagleAccessComposition.select(for: context),
+            preparedEngineIdentifier: preparedEngineIdentifier
+        )
+    }
     private var prepareEngineGeneration = UUID()
     private let sandboxFileAccess: any EagleSandboxFileAccess = EagleSandboxFileWriter()
     private var sandboxTokens: any EagleSandboxTokenAccess { prepareEngine.sandboxTokens }
@@ -45,7 +55,9 @@ final class EagleAccessManager: ObservableObject {
                 EaglePrepareAttemptJournal.mark(
                     prepareAttemptID,
                     stage: .compatibilityDataReady,
-                    detail: "kernelcache compatibility data resolved"
+                    detail: usesEngineCompatibility
+                        ? "selected engine compatibility data verified"
+                        : "kernelcache compatibility data resolved"
                 )
             }
         }
@@ -235,6 +247,12 @@ final class EagleAccessManager: ObservableObject {
         EaglePrepareStartCoordinator().start(
             admission: remoteCallAdmission, store: remoteSessions,
             host: self, onAdmitted: { route in
+                // The compatibility flag belongs to one backend. Lara always
+                // verifies its applied signed profile for the new session.
+                if route.engineID != prepareEngine.identifier ||
+                    route.engineID != EagleLegacyDarkSwordRoute.engineID {
+                    hasOffsets = false
+                }
                 if route.engineID == EagleLegacyDarkSwordRoute.engineID {
                     offsets_init()
                 }
@@ -287,6 +305,35 @@ final class EagleAccessManager: ObservableObject {
         )
     }
 
+    func laraLaunchdConfigurationSnapshot() -> EagleLaraLaunchdConfigurationSnapshot? {
+        let machine = devicemachine()
+        guard let build = eagleSystemBuild(),
+              dsready, hasOffsets, vfsready, sbxready,
+              !dsrunning, !vfsrunning, !sbxrunning, !rcrunning,
+              !fileopinprogress, !rcSafetyLocked,
+              prepareEngine.identifier == "lara" else { return nil }
+        let context = EagleAccessContext(
+            version: ProcessInfo.processInfo.operatingSystemVersion,
+            machine: machine, systemBuild: build
+        )
+        guard let route = EagleAccessComposition.select(for: context),
+              route.engineID == prepareEngine.identifier, route.scope == .fullPrepare,
+              let support = FileManager.default.urls(
+                for: .applicationSupportDirectory, in: .userDomainMask
+              ).first else { return nil }
+        var generation: UInt64 = 0
+        guard eagle_rc_lease_snapshot_generation(&generation) else { return nil }
+        return EagleLaraLaunchdConfigurationSnapshot(
+            engine: prepareEngine, nativeGeneration: generation,
+            begin: { eagle_rc_lease_begin_operation_if_generation($0) },
+            end: { eagle_rc_lease_end_operation() },
+            backup: EagleLaunchdConfigurationBackup(
+                root: support.appendingPathComponent("EagleLaraLaunchdBackups", isDirectory: true),
+                machine: machine, build: build
+            )
+        )
+    }
+
     func installPrepareAttempt(_ attemptID: String?) {
         // Preserve queued lines in the persistent log, then invalidate the
         // old timer before the next attempt resets its visible history.
@@ -331,6 +378,44 @@ final class EagleAccessManager: ObservableObject {
     var kernelCacheCapture: (any EagleKernelCacheCaptureAccess)? {
         guard dsready else { return nil }
         return prepareEngine.kernelCacheCapture
+    }
+
+    var usesEngineCompatibility: Bool {
+        dsready && prepareEngine is any EaglePrepareCompatibilityAccess
+    }
+
+    /// Verify backend-owned compatibility on a worker, retaining the selected
+    /// engine and rejecting stale completion after an engine replacement.
+    /// The shared reservation also excludes Clear/Fetch and another Prepare.
+    func resolveEngineCompatibility(completion: @escaping @MainActor @Sendable (Bool) -> Void) {
+        guard dsready, !dsrunning, !vfsrunning, !sbxrunning, !fileopinprogress,
+              let compatibility = prepareEngine as? any EaglePrepareCompatibilityAccess,
+              let reservation = EagleKernelCacheOperation.tryBegin() else {
+            completion(false)
+            return
+        }
+        let generation = prepareEngineGeneration
+        hasOffsets = false
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let verified = compatibility.verifyCompatibilityData()
+            DispatchQueue.main.async { [weak self] in
+                // Release before the continuation reserves VFS initialization.
+                EagleKernelCacheOperation.finish(reservation)
+                guard let self, self.dsready,
+                      self.prepareEngineGeneration == generation else {
+                    completion(false)
+                    return
+                }
+                self.hasOffsets = verified
+                if !verified {
+                    EaglePrepareAttemptJournal.finish(
+                        self.prepareAttemptID, succeeded: false,
+                        detail: "selected engine compatibility data verification failed"
+                    )
+                }
+                completion(verified)
+            }
+        }
     }
 
     var isASLRAvailable: Bool {
@@ -395,8 +480,14 @@ final class EagleAccessManager: ObservableObject {
         }
         EaglePrepareSubsystemCoordinator().initializeVFS(
             engine: prepareEngine, host: self
-        ) { result in
+        ) { [weak self] result in
             EagleKernelCacheOperation.finish(cacheReservation)
+            if !result, let self, self.usesEngineCompatibility {
+                EaglePrepareAttemptJournal.finish(
+                    self.prepareAttemptID, succeeded: false,
+                    detail: "selected engine VFS verification failed"
+                )
+            }
             completion?(result)
         }
     }
@@ -655,7 +746,27 @@ final class EagleAccessManager: ObservableObject {
     }
     
     #if !DISABLE_REMOTECALL
+    /// A file-capable Prepare engine is not evidence for the legacy
+    /// SpringBoard transport. Lara does not supply that transport.
+    var hasPreparedRemoteCallBackend: Bool {
+        dsready && prepareEngine.identifier == EagleLegacyDarkSwordRoute.engineID
+    }
+
+    private func requirePreparedRemoteCallBackend() -> Bool {
+        guard hasPreparedRemoteCallBackend else {
+            if dsready {
+                rcLastError = "The selected Prepare engine does not provide SpringBoard remote calls."
+            }
+            return false
+        }
+        return true
+    }
+
     func rcinit(process: String, migbypass: Bool = false, completion: ((Bool) -> Void)? = nil) {
+        guard requirePreparedRemoteCallBackend() else {
+            completion?(false)
+            return
+        }
         EagleRemoteCallSetupCoordinator().start(
             process: process, migbypass: migbypass,
             store: remoteSessions, host: self,
@@ -684,6 +795,10 @@ final class EagleAccessManager: ObservableObject {
                     completion: completion
                 )
             }
+            return
+        }
+        guard requirePreparedRemoteCallBackend() else {
+            completion(nil, rcLastError ?? "Eagle access is not ready")
             return
         }
         EagleRemoteCallFreshSessionCoordinator().start(
@@ -723,7 +838,8 @@ final class EagleAccessManager: ObservableObject {
     }
 
     func beginExclusiveRemoteCall(label: String, expectedSession: RemoteCall) -> Bool {
-        EagleRemoteCallExclusiveCoordinator().begin(
+        guard requirePreparedRemoteCallBackend() else { return false }
+        return EagleRemoteCallExclusiveCoordinator().begin(
             label: label, expectedSession: expectedSession,
             admission: remoteCallAdmission, store: remoteSessions, host: self,
             isAppActive: UIApplication.shared.applicationState == .active
@@ -735,6 +851,10 @@ final class EagleAccessManager: ObservableObject {
     }
 
     func rcinitDaemon(serviceName: String, framework: String? = nil, process: String, migbypass: Bool = false, completion: ((RemoteCall?) -> Void)? = nil) {
+        guard requirePreparedRemoteCallBackend() else {
+            completion?(nil)
+            return
+        }
         let request = EagleRemoteCallDaemonRequest(
             serviceName: serviceName,
             framework: framework,
@@ -767,7 +887,7 @@ final class EagleAccessManager: ObservableObject {
             }
             return
         }
-        guard dsready, !dsrunning, remoteCallAdmission.allowsPersistenceTransfer,
+        guard requirePreparedRemoteCallBackend(), !dsrunning, remoteCallAdmission.allowsPersistenceTransfer,
               !remoteSessions.daemonRunning,
               UIApplication.shared.applicationState == .active else {
             completion?(false)
@@ -815,7 +935,7 @@ final class EagleAccessManager: ObservableObject {
     //  - timeout: timeout in ms
     //  ret: return value from rc
     func rccall(name: String, args: [UInt64] = [], timeout: Int32 = 100) -> UInt64 {
-        guard rcready, !rcrunning, !rcSafetyLocked,
+        guard hasPreparedRemoteCallBackend, rcready, !rcrunning, !rcSafetyLocked,
               let session = sbProc,
               remoteCallSessionIssue(session, process: "SpringBoard") == nil else {
             return 0

@@ -5,6 +5,7 @@ import Foundation
 nonisolated struct EagleProviderFeatureAdmission {
     enum Provider: Equatable {
         case darkSword
+        case lara
         case terminus
         case none
     }
@@ -41,6 +42,7 @@ nonisolated struct EagleProviderFeatureAdmission {
         let provider: Provider
         switch route?.engineID {
         case "darksword": provider = .darkSword
+        case "lara": provider = .lara
         case "terminus": provider = .terminus
         default: provider = profile == nil ? .none : .terminus
         }

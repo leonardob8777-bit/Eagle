@@ -104,7 +104,8 @@ struct EaglePrepareStartCoordinator {
             attemptID = nil
         } else {
             attemptID = EaglePrepareAttemptJournal.beginLatest(
-                route: route.rawValue,
+                route: accessRoute.engineID == EagleLegacyDarkSwordRoute.engineID
+                    ? route.rawValue : "\(accessRoute.engineID)-full-prepare",
                 machine: machine,
                 systemBuild: systemBuild.flatMap { $0.isEmpty ? nil : $0 } ?? "unknown"
             )

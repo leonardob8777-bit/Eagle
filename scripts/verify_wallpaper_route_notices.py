@@ -74,7 +74,9 @@ assert '"checkmark.shield" : "exclamationmark.triangle"' in gallery
 assert "if EagleWallpaperGalleryAccess.showsExperimentalInstallation" in compatibility
 assert '.disabled(!canInstall || gallery.installingID != nil || isIncompatible)' in gallery
 assert "if EaglePosterBoardExperimentPolicy.mutationPaused { return .restorePaused }" in route_model
-assert "if EaglePosterBoardExperimentPolicy.mutationPaused {\n                            diagnoseKamuiAccess" in gallery
+assert "if wallpaperRestorePaused {\n                            diagnoseKamuiAccess" in gallery
+assert "EaglePosterBoardExperimentPolicy.mutationPaused(for: EaglePosterBoardAccesses.selected.identifier)" in gallery
+assert "EaglePosterBoardAccesses.usesLaraRoute || EagleWallpaperGalleryAccess.showsExperimentalInstallation" in gallery
 
 english = re.findall(r'en: "([^"\\]*(?:\\.[^"\\]*)*)"', route_model + creator + gallery + compatibility)
 notice_keys = [key for key in english if key.startswith((

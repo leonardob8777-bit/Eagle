@@ -14,10 +14,17 @@ final class EagleToolsAccess: ObservableObject {
     private let respring: () -> Void
     private let installPocketPosterHashes: () -> Bool
     private let issueSandboxToken: (String, String) -> String?
+    private let processCrashAvailable: () -> Bool
+    private let crashProcess: (String) -> Bool
 
     var isEngineReady: Bool { engineReady() }
     var isSandboxReady: Bool { sandboxReady() }
     var isASLRAvailable: Bool { engineReady() && aslrAvailable() }
+    var isProcessCrashAvailable: Bool { engineReady() && processCrashAvailable() }
+    func requestProcessCrash(name: String) -> Bool {
+        guard isProcessCrashAvailable, !name.isEmpty, !name.utf8.contains(0) else { return false }
+        return crashProcess(name)
+    }
     func currentASLRState() -> Bool? {
         guard isASLRAvailable else { return nil }
         return readASLRState()
@@ -48,7 +55,9 @@ final class EagleToolsAccess: ObservableObject {
         toggleASLR: @escaping () -> Bool?,
         respring: @escaping () -> Void,
         installPocketPosterHashes: @escaping () -> Bool,
-        issueSandboxToken: @escaping (String, String) -> String?
+        issueSandboxToken: @escaping (String, String) -> String?,
+        processCrashAvailable: @escaping () -> Bool = { false },
+        crashProcess: @escaping (String) -> Bool = { _ in false }
     ) {
         self.objectWillChange = objectWillChange
         self.engineReady = engineReady
@@ -61,6 +70,8 @@ final class EagleToolsAccess: ObservableObject {
         self.respring = respring
         self.installPocketPosterHashes = installPocketPosterHashes
         self.issueSandboxToken = issueSandboxToken
+        self.processCrashAvailable = processCrashAvailable
+        self.crashProcess = crashProcess
     }
 
     func requestRespring() { respring() }
@@ -81,7 +92,12 @@ final class EagleToolsAccess: ObservableObject {
             toggleASLR: { manager.toggleASLR() },
             respring: { manager.respring() },
             installPocketPosterHashes: { manager.PPHelper() },
-            issueSandboxToken: { manager.sbxissuetoken(extClass: $0, path: $1) }
+            issueSandboxToken: { manager.sbxissuetoken(extClass: $0, path: $1) },
+            processCrashAvailable: { manager.preparedEngineIdentifier == "darksword" },
+            crashProcess: { name in
+                guard manager.preparedEngineIdentifier == "darksword" else { return false }
+                return name.withCString { crashproc($0) == 0 }
+            }
         )
     }
 }

@@ -19,7 +19,21 @@ expected = reviewed.replace(
     'access.isEngineReady ? String(format: "0x%llx", ds_get_our_task()) : "N/A"',
     'access.currentTaskAddress.map { String(format: "0x%llx", $0) } ?? "N/A"',
 )
-assert current == reviewed_tools_aslr(expected), "Tools changed outside the reviewed engine-address and ASLR bindings"
+expected = reviewed_tools_aslr(expected).replace(
+    'crashname.withCString { cstr in\n                        _ = crashproc(cstr)\n                    }',
+    'if !access.requestProcessCrash(name: crashname) {\n'
+    '                        status = "The selected engine does not provide process crash, or the request failed."\n'
+    '                    }'
+).replace(
+    '.disabled(crashname.isEmpty)', '.disabled(crashname.isEmpty || !access.isProcessCrashAvailable)'
+).replace(
+    'Text("Crashes the selected process")',
+    'Text(access.isProcessCrashAvailable\n'
+    '                     ? "Crashes the selected process"\n'
+    '                     : "Process crash is unavailable with this access engine.")'
+)
+assert current == expected, "Tools changed outside the reviewed engine-address, ASLR and process-crash capability bindings"
+assert 'crashproc(' not in current
 for binding in (
     "@ObservedObject var access: EagleToolsAccess",
     "access.isEngineReady", "access.isSandboxReady", "access.requestRespring()",
@@ -40,9 +54,18 @@ swift = r'''
 import Combine
 import Foundation
 
+var nativeCrashRequests: [String] = []
+var nativeCrashResult: Int32 = 0
+func crashproc(_ name: UnsafePointer<CChar>) -> Int32 {
+    nativeCrashRequests.append(String(cString: name))
+    return nativeCrashResult
+}
+
 final class EagleAccessManager: ObservableObject {
     @Published var dsready = false
     @Published var sbxready = false
+    var selectedEngine = "darksword"
+    var preparedEngineIdentifier: String? { dsready ? selectedEngine : nil }
     var restarts = 0
     var pocketResult = false
     var tokenResult: String?
@@ -77,6 +100,8 @@ final class EagleAccessManager: ObservableObject {
         precondition(access.objectWillChange === manager.objectWillChange)
         precondition(!access.isEngineReady && !access.isSandboxReady)
         precondition(!access.isASLRAvailable)
+        precondition(!access.isProcessCrashAvailable && !access.requestProcessCrash(name: "SpringBoard"))
+        precondition(nativeCrashRequests.isEmpty)
         precondition(access.currentASLRState() == nil && access.requestASLRToggle() == nil)
         precondition(manager.aslrReads == 0 && manager.aslrToggles == 0)
         precondition(access.currentProcessAddress == nil && access.currentTaskAddress == nil)
@@ -85,6 +110,19 @@ final class EagleAccessManager: ObservableObject {
         manager.sbxready = true
         precondition(access.isEngineReady && access.isSandboxReady)
         precondition(access.isASLRAvailable)
+        precondition(access.isProcessCrashAvailable && access.requestProcessCrash(name: "SpringBoard"))
+        precondition(nativeCrashRequests == ["SpringBoard"])
+        for provider in ["lara", "terminus", "unknown"] {
+            manager.selectedEngine = provider
+            precondition(access.isEngineReady && !access.isProcessCrashAvailable)
+            precondition(!access.requestProcessCrash(name: "SpringBoard"))
+        }
+        precondition(nativeCrashRequests == ["SpringBoard"], "A foreign prepared flag reached native process crash")
+        manager.selectedEngine = "darksword"
+        precondition(!access.requestProcessCrash(name: "") && !access.requestProcessCrash(name: "bad\u{0}name"))
+        nativeCrashResult = -1
+        precondition(!access.requestProcessCrash(name: "test-process"))
+        precondition(nativeCrashRequests == ["SpringBoard", "test-process"])
         precondition(access.currentASLRState() == true)
         precondition(access.requestASLRToggle() == false)
         precondition(manager.aslrReads == 1 && manager.aslrToggles == 1)
@@ -126,7 +164,7 @@ final class EagleAccessManager: ObservableObject {
         access.requestRespring()
         precondition(manager.restarts == 1)
         precondition(other.restarts == 0 && other.requests.isEmpty)
-        print("PASS: Tools engine-scoped addresses and ASLR capability, readiness, observation, Pocket Poster, token and respring forwarding")
+        print("PASS: Tools engine-scoped addresses/ASLR, process crash confined to selected DarkSword, readiness, observation, Pocket Poster, token and respring forwarding")
     }
 }
 '''

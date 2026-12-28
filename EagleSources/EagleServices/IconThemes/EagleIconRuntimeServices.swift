@@ -7,7 +7,7 @@ enum EagleIconRuntimeServices {
 
     static func legacy(manager: EagleAccessManager) -> EagleIconRuntimeAccess {
         EagleIconRuntimeAccess(
-            prepared: { manager.dsready },
+            prepared: { manager.hasPreparedRemoteCallBackend },
             sandboxReady: { manager.sbxready },
             record: { message in
                 manager.log += message + "\n"

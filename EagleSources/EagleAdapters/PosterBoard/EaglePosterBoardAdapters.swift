@@ -3,8 +3,16 @@ import Foundation
 nonisolated enum EaglePosterBoardAccesses {
     static let experimentalPreferenceKey = "eagle.posterBoard.experimentalAdapter"
 
-    static var selected: any EaglePosterBoardAccess {
+    @MainActor static var usesLaraRoute: Bool { selected.identifier == "lara" }
+
+    @MainActor static var selected: any EaglePosterBoardAccess {
         let version = ProcessInfo.processInfo.operatingSystemVersion
+        let context = EagleAccessContext(version: version, machine: devicemachine(), systemBuild: eagleSystemBuild())
+        if let route = EagleAccessComposition.select(for: context),
+           route.engineID == "lara", route.scope == .fullPrepare,
+           EaglePrepareEngineRegistry.make(for: route) != nil {
+            return EagleLaraPosterBoardAccess.capture(manager: .shared)
+        }
         if EaglePosterBoardExperimentPolicy.usesExperimentalRoute(version) {
             let recorded = EagleKamuiBridge.latestInstalledAdapterIdentifier()
             let choice = recorded ?? UserDefaults.standard.string(forKey: experimentalPreferenceKey)

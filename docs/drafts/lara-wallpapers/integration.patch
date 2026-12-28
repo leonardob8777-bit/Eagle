@@ -1,0 +1,48 @@
+diff --git a/EagleSources/EagleAdapters/PosterBoard/EaglePosterBoardAdapters.swift b/EagleSources/EagleAdapters/PosterBoard/EaglePosterBoardAdapters.swift
+index 7514fbdb..a68d0a51 100644
+--- a/EagleSources/EagleAdapters/PosterBoard/EaglePosterBoardAdapters.swift
++++ b/EagleSources/EagleAdapters/PosterBoard/EaglePosterBoardAdapters.swift
+@@ -3,8 +3,14 @@ import Foundation
+ nonisolated enum EaglePosterBoardAccesses {
+     static let experimentalPreferenceKey = "eagle.posterBoard.experimentalAdapter"
+ 
+-    static var selected: any EaglePosterBoardAccess {
++    @MainActor static var selected: any EaglePosterBoardAccess {
+         let version = ProcessInfo.processInfo.operatingSystemVersion
++        let context = EagleAccessContext(version: version, machine: devicemachine(), systemBuild: eagleSystemBuild())
++        if let route = EagleAccessComposition.select(for: context),
++           route.engineID == "lara", route.scope == .fullPrepare,
++           EaglePrepareEngineRegistry.make(for: route) != nil {
++            return EagleLaraPosterBoardAccess.capture(manager: .shared)
++        }
+         if EaglePosterBoardExperimentPolicy.usesExperimentalRoute(version) {
+             let recorded = EagleKamuiBridge.latestInstalledAdapterIdentifier()
+             let choice = recorded ?? UserDefaults.standard.string(forKey: experimentalPreferenceKey)
+diff --git a/EagleSources/EagleServices/Wallpapers/EagleWallpaperGalleryStore.swift b/EagleSources/EagleServices/Wallpapers/EagleWallpaperGalleryStore.swift
+index e2c5ebbe..459e364c 100644
+--- a/EagleSources/EagleServices/Wallpapers/EagleWallpaperGalleryStore.swift
++++ b/EagleSources/EagleServices/Wallpapers/EagleWallpaperGalleryStore.swift
+@@ -43,7 +43,8 @@ final class EagleWallpaperGalleryStore: ObservableObject {
+             resultMessage = EagleWallpaperError.experimentalRestorePaused.localizedDescription
+             return
+         }
+-        if EaglePosterBoardExperimentPolicy.usesExperimentalRoute(
++        if (engine.identifier == "kamui" || engine.identifier == "worse_query"),
++           EaglePosterBoardExperimentPolicy.usesExperimentalRoute(
+             ProcessInfo.processInfo.operatingSystemVersion
+         ),
+            (UserDefaults.standard.string(forKey: "eagle.posterBoard.installationMethod") ?? "unknown") == "unknown" {
+@@ -95,7 +96,12 @@ final class EagleWallpaperGalleryStore: ObservableObject {
+                 access.record("(wallpaper) collection refresh requested, success=\(refreshed)")
+             }
+             didInstall = true
+-            if engine.identifier != "darksword" {
++            if engine.identifier == "lara" {
++                resultMessage = EagleLocalization.text(
++                    en: "Imported and read back \(result.installedCount) wallpapers through prepared lara access. Check them in Wallpapers. Restore moves only Eagle's recorded item to its recovery folder; the visible effect remains to be checked.",
++                    es: "Se importaron y leyeron \(result.installedCount) fondos mediante el acceso preparado de lara. Compruébalos en Fondos. Restaurar mueve sólo el elemento registrado de Eagle a su carpeta de recuperación; el efecto visible queda por comprobar."
++                )
++            } else if engine.identifier != "darksword" {
+                 resultMessage = EagleLocalization.text(
+                     en: "Copied and read back one test wallpaper. Check it in Wallpapers; the gallery's restore button removes this test item.",
+                     es: "Se copió y verificó la lectura de un fondo de prueba. Compruébalo en Fondos; el botón de restauración de la galería retira este elemento de prueba."

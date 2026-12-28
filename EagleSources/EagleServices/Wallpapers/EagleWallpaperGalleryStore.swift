@@ -43,7 +43,8 @@ final class EagleWallpaperGalleryStore: ObservableObject {
             resultMessage = EagleWallpaperError.experimentalRestorePaused.localizedDescription
             return
         }
-        if EaglePosterBoardExperimentPolicy.usesExperimentalRoute(
+        if (engine.identifier == "kamui" || engine.identifier == "worse_query"),
+           EaglePosterBoardExperimentPolicy.usesExperimentalRoute(
             ProcessInfo.processInfo.operatingSystemVersion
         ),
            (UserDefaults.standard.string(forKey: "eagle.posterBoard.installationMethod") ?? "unknown") == "unknown" {
@@ -95,7 +96,12 @@ final class EagleWallpaperGalleryStore: ObservableObject {
                 access.record("(wallpaper) collection refresh requested, success=\(refreshed)")
             }
             didInstall = true
-            if engine.identifier != "darksword" {
+            if engine.identifier == "lara" {
+                resultMessage = EagleLocalization.text(
+                    en: "Imported and read back \(result.installedCount) wallpapers through prepared lara access. Check them in Wallpapers. Restore moves only Eagle's recorded item to its recovery folder; the visible effect remains to be checked.",
+                    es: "Se importaron y leyeron \(result.installedCount) fondos mediante el acceso preparado de lara. Compruébalos en Fondos. Restaurar mueve sólo el elemento registrado de Eagle a su carpeta de recuperación; el efecto visible queda por comprobar."
+                )
+            } else if engine.identifier != "darksword" {
                 resultMessage = EagleLocalization.text(
                     en: "Copied and read back one test wallpaper. Check it in Wallpapers; the gallery's restore button removes this test item.",
                     es: "Se copió y verificó la lectura de un fondo de prueba. Compruébalo en Fondos; el botón de restauración de la galería retira este elemento de prueba."

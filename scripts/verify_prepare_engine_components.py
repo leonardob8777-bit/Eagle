@@ -17,6 +17,13 @@ from verify_eagle_core_module_build import declaration as source_declaration
 root = Path(__file__).resolve().parents[1]
 manager = (root / app_source_path("classes/EagleAccessManager.swift")).read_text()
 engine_contract = (root / app_source_path("EagleCore/Access/EaglePrepareEngine.swift")).read_text()
+for marker, native_entry in [
+    ("func stashKRWToLaunchd(", "factory.transferKRWToLaunchd()"),
+    ("func rccall(name:", "remoteFactory.call("),
+]:
+    body = source_declaration(manager, marker)
+    gate = "requirePreparedRemoteCallBackend()" if "stash" in marker else "hasPreparedRemoteCallBackend"
+    assert body.index(gate) < body.index(native_entry)
 
 
 def declaration(marker):
@@ -37,10 +44,12 @@ swift = "\n".join((
     source_declaration(engine_contract, "nonisolated protocol EagleASLRControl: Sendable {"),
     r'''
 protocol EaglePrepareEngine {
+    var identifier: String { get }
     var sandboxTokens: any EagleSandboxTokenAccess { get }
     var apfsOwnership: any EagleAPFSOwnershipAccess { get }
     var aslrControl: (any EagleASLRControl)? { get }
 }
+enum EagleLegacyDarkSwordRoute { static let engineID = "darksword" }
 
 final class Calls: @unchecked Sendable {
     private let lock = NSLock()
@@ -49,8 +58,51 @@ final class Calls: @unchecked Sendable {
     func contains(_ value: String) -> Bool {
         lock.lock(); defer { lock.unlock() }; return values.contains(value)
     }
+    func count(_ value: String) -> Int {
+        lock.lock(); defer { lock.unlock() }; return values.filter { $0 == value }.count
+    }
 }
 let calls = Calls()
+
+final class RemoteCall {}
+@MainActor final class UIApplication {
+    enum State { case active }
+    static let shared = UIApplication()
+    let applicationState = State.active
+}
+@MainActor struct EagleRemoteCallSetupCoordinator {
+    func start(process: String, migbypass: Bool, store: Int,
+               host: EagleAccessManager, isAppActive: () -> Bool,
+               completion: ((Bool) -> Void)?) {
+        calls.record("remote-setup"); completion?(true)
+    }
+}
+@MainActor struct EagleRemoteCallFreshSessionCoordinator {
+    func start(process: String, migbypass: Bool, timeout: TimeInterval,
+               admission: Int, store: Int, host: EagleAccessManager,
+               isAppActive: Bool, completion: (RemoteCall?, String?) -> Void) {
+        calls.record("remote-fresh"); completion(RemoteCall(), nil)
+    }
+}
+@MainActor struct EagleRemoteCallExclusiveCoordinator {
+    func begin(label: String, expectedSession: RemoteCall, admission: Int,
+               store: Int, host: EagleAccessManager, isAppActive: Bool) -> Bool {
+        calls.record("remote-exclusive"); return true
+    }
+}
+struct EagleRemoteCallDaemonRequest {
+    let serviceName: String
+    let framework: String?
+    let process: String
+    let migbypass: Bool
+    let completion: ((RemoteCall?) -> Void)?
+}
+@MainActor struct EagleRemoteCallDaemonCoordinator {
+    func submit(_ request: EagleRemoteCallDaemonRequest, store: Int,
+                host: EagleAccessManager) {
+        calls.record("remote-daemon"); request.completion?(RemoteCall())
+    }
+}
 
 struct TokenAdapter: EagleSandboxTokenAccess {
     let name: String
@@ -78,10 +130,12 @@ struct ASLRAdapter: EagleASLRControl {
     }
 }
 struct SimulatedEngine: EaglePrepareEngine {
+    let identifier: String
     let sandboxTokens: any EagleSandboxTokenAccess
     let apfsOwnership: any EagleAPFSOwnershipAccess
     let aslrControl: (any EagleASLRControl)?
     init(_ name: String) {
+        identifier = name == "legacy" ? "darksword" : name
         sandboxTokens = TokenAdapter(name: name)
         apfsOwnership = APFSAdapter(name: name)
         aslrControl = name == "alternate" ? nil : ASLRAdapter(name: name)
@@ -92,6 +146,10 @@ struct SimulatedEngine: EaglePrepareEngine {
     private var prepareEngine: any EaglePrepareEngine = SimulatedEngine("legacy")
     private var prepareEngineGeneration = UUID()
     var dsready = false
+    var rcLastError: String?
+    let remoteSessions = 0
+    let remoteCallAdmission = 0
+    func mayStartRemoteCall() -> Bool { requirePreparedRemoteCallBackend() }
 ''',
     declaration("private var sandboxTokens:"),
     declaration("private var apfsOwnership:"),
@@ -99,6 +157,12 @@ struct SimulatedEngine: EaglePrepareEngine {
     declaration("var isASLRAvailable: Bool {"),
     declaration("func readASLRState()"),
     declaration("func toggleASLR()"),
+    declaration("var hasPreparedRemoteCallBackend: Bool {"),
+    declaration("private func requirePreparedRemoteCallBackend()"),
+    declaration("func rcinit(process:"),
+    declaration("func prepareFreshRemoteCall("),
+    declaration("func beginExclusiveRemoteCall("),
+    declaration("func rcinitDaemon("),
     declaration("func sbxgettoken(pid:"),
     declaration("func sbxgettokenstring(pid:"),
     declaration("func sbxissuetoken(extClass:"),
@@ -108,11 +172,32 @@ struct SimulatedEngine: EaglePrepareEngine {
     r'''
 }
 
+@MainActor func verifyRemoteDispatch(_ manager: EagleAccessManager, allowed: Bool) {
+    let entries = ["remote-setup", "remote-fresh", "remote-exclusive", "remote-daemon"]
+    let before = entries.map { calls.count($0) }
+    var setup: Bool?
+    var fresh: Bool?
+    var daemon: Bool?
+    manager.rcinit(process: "test") { setup = $0 }
+    manager.prepareFreshRemoteCall(process: "test") { session, _ in fresh = session != nil }
+    let exclusive = manager.beginExclusiveRemoteCall(label: "test", expectedSession: RemoteCall())
+    manager.rcinitDaemon(serviceName: "test", process: "test") { daemon = $0 != nil }
+    precondition(setup == allowed && fresh == allowed && daemon == allowed && exclusive == allowed)
+    for (index, entry) in entries.enumerated() {
+        precondition(calls.count(entry) == before[index] + (allowed ? 1 : 0),
+                     "An unavailable backend entered a legacy RemoteCall coordinator")
+    }
+}
+
 @MainActor func verify() {
     let manager = EagleAccessManager()
     precondition(!manager.isASLRAvailable && manager.readASLRState() == nil)
     precondition(manager.toggleASLR() == nil && !calls.contains("legacy-aslr-read"))
+    precondition(!manager.mayStartRemoteCall())
+    verifyRemoteDispatch(manager, allowed: false)
     manager.dsready = true
+    precondition(manager.hasPreparedRemoteCallBackend && manager.mayStartRemoteCall())
+    verifyRemoteDispatch(manager, allowed: true)
     precondition(manager.isASLRAvailable && manager.readASLRState() == true)
     precondition(manager.toggleASLR() == false)
     precondition(calls.contains("legacy-aslr-read") && calls.contains("legacy-aslr-toggle"))
@@ -126,6 +211,7 @@ struct SimulatedEngine: EaglePrepareEngine {
     manager.sbxelevate()
     manager.installPrepareEngine(SimulatedEngine("alternate"))
     precondition(!manager.dsready)
+    precondition(!manager.hasPreparedRemoteCallBackend && !manager.mayStartRemoteCall())
     precondition(!manager.isASLRAvailable && manager.readASLRState() == nil)
     precondition(manager.toggleASLR() == nil && !calls.contains("alternate-aslr-read"))
     RunLoop.current.run(until: Date().addingTimeInterval(0.02))
@@ -146,10 +232,13 @@ struct SimulatedEngine: EaglePrepareEngine {
     precondition(manager.readASLRState() == nil && manager.toggleASLR() == nil)
     precondition(!calls.contains("candidate-aslr-read") && !calls.contains("candidate-aslr-toggle"))
     manager.dsready = true
+    verifyRemoteDispatch(manager, allowed: false)
+    precondition(!manager.mayStartRemoteCall() && manager.rcLastError != nil,
+                 "Foreign Prepare engine entered the legacy RemoteCall backend")
     precondition(manager.isASLRAvailable && manager.readASLRState() == false)
     precondition(manager.toggleASLR() == true)
     precondition(calls.contains("candidate-aslr-read") && calls.contains("candidate-aslr-toggle"))
-    print("PASS: selected engine dispatches tokens/APFS/ASLR; missing ASLR capability never enters DarkSword")
+    print("PASS: selected engine dispatches tokens/APFS/ASLR; foreign providers cannot enter legacy RemoteCall")
 }
 MainActor.assumeIsolated { verify() }
 '''

@@ -65,6 +65,7 @@ uint8_t kread8(uint64_t va);
 uint16_t kread16(uint64_t va);
 uint64_t kread_ptr(uint64_t va);
 uint64_t kread_smrptr(uint64_t va);
+int terminus_kread64_checked(uint64_t va, uint64_t *out);
 uint64_t kvtophys(uint64_t va);
 
 uint64_t proc_self(void);

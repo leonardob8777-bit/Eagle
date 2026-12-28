@@ -91,14 +91,14 @@ struct TweaksView: View {
                 if EagleFeatureProfile.includes(.otaUpdates) {
                         NavigationLink(
                             EagleLocalization.text(en: "OTA Updates", es: "Actualizaciones OTA"),
-                            destination: OTAView(access: .live)
+                            destination: OTAView(access: .selected(manager: mgr))
                         )
                         .disabled(!mgr.dsready)
                     }
                 if EagleFeatureProfile.includes(.screenTime) {
                         NavigationLink(
                             EagleLocalization.text(en: "Screen Time", es: "Tiempo en Pantalla"),
-                            destination: ScreenTimeView(access: .live)
+                            destination: ScreenTimeView(access: .selected(manager: mgr))
                         )
                         .disabled(!mgr.dsready)
                     }

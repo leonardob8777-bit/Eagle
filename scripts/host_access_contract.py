@@ -91,7 +91,11 @@ def normalize_tweaks_host(source):
     global_gate = '            .disabled(!mgr.dsready)\n            .navigationTitle("Tweaks")'
     assert source.count(global_gate) == 1
     source = source.replace(global_gate, '            .navigationTitle("Tweaks")')
-    return source.replace('LaraL10n.', 'EagleLocalization.')
+    return source.replace('LaraL10n.', 'EagleLocalization.').replace(
+        'OTAView(access: .live)', 'OTAView(access: .selected(manager: mgr))'
+    ).replace(
+        'ScreenTimeView(access: .live)', 'ScreenTimeView(access: .selected(manager: mgr))'
+    )
 
 
 def assert_tweaks_host_gate_scope(source):
@@ -109,7 +113,8 @@ def assert_tweaks_host_gate_scope(source):
         start = source.index(anchor)
         line_end = source.index('\n', start)
         assert source[line_end + 1:].startswith(f'                            .disabled({gate})'), label
-    for destination in ('OTAView(access: .live)', 'ScreenTimeView(access: .live)'):
+    for destination in ('OTAView(access: .selected(manager: mgr))',
+                        'ScreenTimeView(access: .selected(manager: mgr))'):
         assert source.count(f'destination: {destination}\n                        )\n'
                             '                        .disabled(!mgr.dsready)') == 1, destination
     assert source.count('NavigationLink("Extra Tools", destination: ToolsView(access: .legacy(manager: mgr)))\n'

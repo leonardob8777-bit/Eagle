@@ -76,7 +76,11 @@ enum EagleLocalization {
     static func text(en: String, es: String) -> String { en }
 }
 
+@MainActor final class EditorManager {
+    var canUseLegacyKernelCacheTools = true
+}
 @MainActor final class OffsetFixture {
+    let mgr = EditorManager()
     var editable: [String: String] = [:]
     var originalEditable: [String: String] = [:]
     var loaded = false
@@ -91,6 +95,13 @@ enum EagleLocalization {
 @main struct Checks {
     @MainActor static func main() {
         let editor = OffsetFixture()
+        editor.mgr.canUseLegacyKernelCacheTools = false
+        editor.initoffs()
+        editor.persistoffs()
+        editor.reloadCurrentOffsets()
+        precondition(!editor.loaded && saveCount == 0 && editor.offsetNotice != nil,
+                     "A foreign provider reached the legacy editor callbacks")
+        editor.mgr.canUseLegacyKernelCacheTools = true
         let initialOwner = EagleKernelCacheOperation.tryBegin()!
         editor.initoffs()
         precondition(!editor.loaded && editor.offsetNotice != nil,

@@ -7,6 +7,17 @@ nonisolated enum EagleSystemIslandSuppressionNotice {
         enabled: Bool,
         version: OperatingSystemVersion
     ) -> (en: String, es: String) {
+        if version.majorVersion >= 27 {
+            return enabled
+                ? (
+                    "The system Island preference was saved and read back. Its visible effect on this iOS release has not been verified. Your Aura profile is unchanged.",
+                    "La preferencia de la Island del sistema se guardó y se leyó de nuevo. Su efecto visible en esta versión de iOS no se ha verificado. Tu perfil Aura no cambió."
+                )
+                : (
+                    "The system Island preference is off according to readback. Its visible restoration on this iOS release has not been verified. Your Aura profile is unchanged.",
+                    "La preferencia de la Island del sistema está desactivada según la lectura posterior. Su restauración visible en esta versión de iOS no se ha verificado. Tu perfil Aura no cambió."
+                )
+        }
         if version.majorVersion == 26 {
             return enabled
                 ? (

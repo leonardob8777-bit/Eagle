@@ -23,12 +23,32 @@ private struct EagleDockBackgroundResult {
 
 /// A recipe attempt is available wherever Eagle's full Prepare path is
 /// admitted. The exact pair of material files and its schema are checked by
-/// `EagleDockRecipes` before the first VFS write; a missing iOS 16/26 recipe
+/// `EagleDockRecipes` before the first VFS write; a missing or changed recipe
 /// fails without modifying the system. The private kernel-only lab cannot
 /// initialize the VFS path used here.
 private enum EagleDockRecipeAdmission {
     static func allows(_ support: EagleSupportAssessment) -> Bool {
         support.allowsPrepare && support.reason != .iphone16IOS185KernelStageLab
+    }
+
+    @MainActor static func assess(manager: EagleAccessManager) -> EagleDockBackgroundAdmission {
+        let context = EagleAccessContext(
+            version: ProcessInfo.processInfo.operatingSystemVersion,
+            machine: devicemachine(), systemBuild: eagleSystemBuild()
+        )
+        let route = EagleAccessComposition.select(for: context)
+        return EagleDockBackgroundAdmission(
+            legacyAllowsRecipes: allows(eagleSupportAssessment()),
+            route: route,
+            fullPrepareBackendRegistered: route.map {
+                EaglePrepareEngineRegistry.make(for: $0) != nil
+            } ?? false,
+            preparedEngineIdentifier: manager.preparedEngineIdentifier,
+            kernelReady: manager.dsready,
+            compatibilityReady: manager.hasOffsets,
+            vfsReady: manager.vfsready,
+            sandboxReady: manager.sbxready
+        )
     }
 }
 
@@ -52,6 +72,10 @@ private final class EagleDockBackgroundController: ObservableObject {
         )
     }
 
+    private var admission: EagleDockBackgroundAdmission {
+        EagleDockRecipeAdmission.assess(manager: manager)
+    }
+
     func setHidden(_ requested: Bool) async -> EagleDockBackgroundResult {
         guard !operationInProgress, !manager.fileopinprogress,
               !manager.dsrunning, !manager.rcrunning, !manager.vfsrunning, !manager.sbxrunning,
@@ -59,8 +83,7 @@ private final class EagleDockBackgroundController: ObservableObject {
             return failure(en: "Wait for the current operation and return to Eagle.",
                            es: "Espera a que termine la operación y vuelve a Eagle.")
         }
-        guard manager.dsready, manager.hasOffsets,
-              EagleDockRecipeAdmission.allows(eagleSupportAssessment()) else {
+        guard admission.canStartOperation else {
             return failure(en: "Prepare Eagle access before changing the Dock background.",
                            es: "Prepara el acceso de Eagle antes de cambiar el fondo del Dock.")
         }
@@ -88,7 +111,7 @@ private final class EagleDockBackgroundController: ObservableObject {
             }
         }
         guard token.mayContinue, UIApplication.shared.applicationState == .active,
-              manager.dsready, manager.vfsready else {
+              admission.canWrite else {
             return failure(en: "Dock update cancelled before writing.",
                            es: "Actualización del Dock cancelada antes de escribir.")
         }
@@ -96,19 +119,30 @@ private final class EagleDockBackgroundController: ObservableObject {
         let vfsManager = manager
         globallogger.log("(eagle.dock.recipe) op=\(operationID) stage=write.begin")
         globallogger.flushToDisk()
-        let result: Result<Void, Error> = await withCheckedContinuation { continuation in
+        let response: (result: Result<Void, Error>, enteredNative: Bool) = await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
+                // Reserve the whole pair, including backups, readback and
+                // rollback. Individual VFS writes may nest this reservation.
+                guard eagle_rc_lease_begin_operation() else {
+                    continuation.resume(returning: (
+                        .failure(EagleDockRecipes.fail("Native access is busy. Dock files were not changed.")),
+                        false
+                    ))
+                    return
+                }
                 let result = Result {
+                    defer { eagle_rc_lease_end_operation() }
                     try engine.setHidden(requested, shouldContinue: { token.mayContinue }) { path, data in
                         // Use the public release's VFS primitive directly. Do
                         // not attempt an O_TRUNC sandbox write on system files.
                         vfsManager.vfsoverwritewithdata(target: path, data: data)
                     }
                 }
-                continuation.resume(returning: result)
+                continuation.resume(returning: (result, true))
             }
         }
-        refreshDiskState()
+        if response.enteredNative { refreshDiskState() }
+        let result = response.result
         globallogger.log("(eagle.dock.recipe) op=\(operationID) stage=write.end result=\(result)")
         globallogger.flushToDisk()
         switch result {
@@ -177,7 +211,10 @@ struct HideDockIslandView: View {
         EagleDynamicIslandCompatibility.current.canAttemptLiveIslandAura
     }
     private var dockSupported: Bool {
-        EagleDockRecipeAdmission.allows(eagleSupportAssessment())
+        dockAdmission.canOfferPrepare
+    }
+    private var dockAdmission: EagleDockBackgroundAdmission {
+        EagleDockRecipeAdmission.assess(manager: mgr)
     }
 
     var body: some View {
@@ -189,7 +226,8 @@ struct HideDockIslandView: View {
             EmptyView()
         } bar: {
             EagleApplyBar {
-                if !mgr.dsready || islandWaits {
+                if !mgr.dsready || islandWaits ||
+                    dockAdmission.requiresPreparedLara && dockSupported && !dockAdmission.canStartOperation {
                     EaglePrepareBarButton(showsPrepare: $showAccess)
                 }
                 if dockBackgroundController.needsRecovery, dockSupported {
@@ -200,7 +238,7 @@ struct HideDockIslandView: View {
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(EagleSecondaryButtonStyle())
-                    .disabled(!mgr.dsready || !mgr.hasOffsets)
+                    .disabled(!dockAdmission.canStartOperation)
                 }
                 if islandReadFailed {
                     Button {
@@ -335,11 +373,12 @@ struct HideDockIslandView: View {
             row(EagleLocalization.text(en: "Hide Dock background", es: "Ocultar fondo del Dock"),
                 supported: dockSupported,
                 isOn: Binding(get: { dockHidden }, set: { hidden in
-                    guard mgr.dsready else { return showAccess = true }
+                    guard dockAdmission.canStartOperation else { return showAccess = true }
                     updateDockBackgroundVisibility(hidden)
                 }))
                 .disabled(
-                    !dockSupported || mgr.dsready && !mgr.hasOffsets || mgr.dsrunning || mgr.rcrunning ||
+                    !dockSupported || (!dockAdmission.requiresPreparedLara && mgr.dsready && !mgr.hasOffsets) ||
+                    mgr.dsrunning || mgr.rcrunning ||
                     mgr.vfsrunning || mgr.fileopinprogress || scenePhase != .active ||
                     isUpdatingIslandSetting || isUpdatingDockBackground
                 )
@@ -374,7 +413,7 @@ struct HideDockIslandView: View {
 
     private func updateDockBackgroundVisibility(_ enabled: Bool) {
         guard !isUpdatingIslandSetting, !isUpdatingDockBackground else { return }
-        guard mgr.dsready else {
+        guard dockAdmission.canStartOperation else {
             notice = HideSurfacesNotice(message: EagleLocalization.text(
                 en: "Prepare Eagle access before changing the Dock background.",
                 es: "Prepara el acceso de Eagle antes de cambiar el fondo del Dock."
@@ -443,11 +482,19 @@ struct HideDockIslandView: View {
     }
 
     private func updateSystemIslandSuppression(_ enabled: Bool) {
+        let operationID = String(UUID().uuidString.prefix(8))
+        logIslandSuppression("request", operationID: operationID,
+            detail: "enabled=\(enabled) engine=\(mgr.preparedEngineIdentifier ?? "none") sandbox=\(mgr.sbxready) vfs=\(mgr.vfsready) hardware=\(islandSupported)")
         guard !busy, !isReadingSystemIslandSetting, !islandReadFailed,
-              islandSupported, UIApplication.shared.applicationState == .active else { return }
+              islandSupported, UIApplication.shared.applicationState == .active else {
+            logIslandSuppression("rejected", operationID: operationID,
+                detail: "busy=\(busy) reading=\(isReadingSystemIslandSetting) previousReadFailed=\(islandReadFailed) active=\(UIApplication.shared.applicationState == .active)")
+            return
+        }
         isUpdatingIslandSetting = true
         defer { isUpdatingIslandSetting = false }
         guard mgr.sbxready else {
+            logIslandSuppression("rejected", operationID: operationID, detail: "sandbox-not-ready")
             systemIslandSuppressed = false
             notice = HideSurfacesNotice(message: EagleLocalization.text(
                 en: "Prepare Eagle access before changing the system Island setting.",
@@ -460,6 +507,7 @@ struct HideDockIslandView: View {
             // Missing domain already means the original system behavior. Do
             // not create an empty protected plist merely to switch it off.
             systemIslandSuppressed = false
+            logIslandSuppression("already-default", operationID: operationID, detail: "preferences-absent")
             return
         }
         let previousValue = systemIslandSuppressed
@@ -468,11 +516,13 @@ struct HideDockIslandView: View {
         guard original.ok || original.message.hasPrefix("key ") ||
                 !FileManager.default.fileExists(atPath: springBoardPreferencesPath) else {
             islandReadFailed = true
+            logIslandSuppression("read.failed", operationID: operationID, detail: original.message)
             notice = HideSurfacesNotice(message: original.message)
             return
         }
         guard original.value == nil || plistBoolean(original.value) != nil else {
             islandReadFailed = true
+            logIslandSuppression("read.failed", operationID: operationID, detail: "stored-value-not-boolean")
             notice = HideSurfacesNotice(message: EagleLocalization.text(
                 en: "The stored Island setting is invalid. Nothing changed.",
                 es: "El ajuste guardado de Island no es válido. Nada cambió."))
@@ -483,6 +533,8 @@ struct HideDockIslandView: View {
             key: (suppressSystemIslandKey, enabled ? true : nil),
             force: true
         )
+        logIslandSuppression("write.returned", operationID: operationID,
+            detail: "ok=\(result.ok) detail=\(result.message)")
         let verification = mgr.getplistvalue(
             path: springBoardPreferencesPath,
             key: suppressSystemIslandKey
@@ -504,6 +556,8 @@ struct HideDockIslandView: View {
                 : (restored.ok && plistBoolean(restored.value) == plistBoolean(original.value)))
             islandReadFailed = !rollbackVerified
             systemIslandSuppressed = previousValue
+            logIslandSuppression("rollback", operationID: operationID,
+                detail: "writeOK=\(result.ok) readbackVerified=\(verified) restored=\(rollbackVerified)")
             notice = HideSurfacesNotice(message: rollbackVerified
                 ? EagleLocalization.text(en: "The change failed. The previous setting was restored.",
                                es: "El cambio falló. Se restauró el ajuste anterior.")
@@ -513,6 +567,8 @@ struct HideDockIslandView: View {
         }
 
         systemIslandSuppressed = enabled
+        logIslandSuppression("preference.verified", operationID: operationID,
+            detail: "enabled=\(enabled) visibleEffect=unverified")
         let message = EagleSystemIslandSuppressionNotice.text(
             enabled: enabled,
             version: ProcessInfo.processInfo.operatingSystemVersion
@@ -521,6 +577,11 @@ struct HideDockIslandView: View {
             en: message.en,
             es: message.es
         ), offersRespring: true)
+    }
+
+    private func logIslandSuppression(_ stage: String, operationID: String, detail: String) {
+        globallogger.log("(eagle.island.suppression) op=\(operationID) stage=\(stage) \(String(detail.prefix(512)))")
+        globallogger.flushToDisk()
     }
 
     private func plistBoolean(_ value: Any?) -> Bool? {

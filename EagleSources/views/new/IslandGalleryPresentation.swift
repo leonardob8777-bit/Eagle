@@ -121,6 +121,16 @@ struct IslandGalleryView: View {
             modelIdentifier: EagleDynamicIslandCompatibility.current.modelIdentifier
         )
     }
+    private var previewOnlyTitle: String {
+        if manager.preparedEngineIdentifier == "lara" {
+            return EagleLocalization.text(
+                en: "Preview only with lara",
+                es: "Solo vista previa con lara"
+            )
+        }
+        return EagleLocalization.text(en: "Preview only on this iOS", es: "Solo vista previa en este iOS")
+    }
+
     private var systemEffectsSupported: Bool {
         EagleSpringBoardEffectIdentity.supportsRenderer(
             ProcessInfo.processInfo.operatingSystemVersion,
@@ -407,7 +417,7 @@ struct IslandGalleryView: View {
                     HStack(spacing: 8) {
                         if applying { EagleMarkSpinner(size: 18, color: EagleVisualTheme.actionText) }
                         Text(!systemEffectsSupported
-                            ? EagleLocalization.text(en: "Preview only on this iOS", es: "Solo vista previa en este iOS")
+                            ? previewOnlyTitle
                             : (!manager.dsready
                                 ? EagleLocalization.text(en: "Prepare to apply", es: "Preparar para aplicar")
                                 : (isActive(item)

@@ -39,6 +39,7 @@ enum State {
     case failed(String)
 }
 
+final class Probe { var running = false }
 final class Manager {
     var dsrunning = false
     var sbxrunning = false
@@ -48,6 +49,7 @@ final class Manager {
     var rcrunning = false
     #endif
     var dsready = false
+    var usesEngineCompatibility = false
     var preparedEngineIdentifier: String? { dsready ? "darksword" : nil }
     var runCount = 0
     func run(completion: @escaping (Bool) -> Void) {
@@ -81,6 +83,7 @@ func offsets_init() { offsetCalls += 1 }
 
 @MainActor struct PrepareViewFixture {
     let mgr = Manager()
+    let laraProbe = Probe()
     @StateBox var state = State.idle
     @StateBox var sandboxCalls = 0
     var prepareAdmission: EaglePrepareViewAdmission {
@@ -103,13 +106,14 @@ func offsets_init() { offsetCalls += 1 }
 
 @main struct Checks {
     @MainActor static func main() {
-        var gates = ["vfs", "file", "ds", "sandbox"]
+        var gates = ["vfs", "file", "ds", "sandbox", "lara"]
         #if !DISABLE_REMOTECALL
         gates.append("remote")
         #endif
         for gate in gates {
             let view = PrepareViewFixture()
             switch gate {
+            case "lara": view.laraProbe.running = true
             case "vfs": view.mgr.vfsrunning = true
             case "file": view.mgr.fileopinprogress = true
             case "ds": view.mgr.dsrunning = true

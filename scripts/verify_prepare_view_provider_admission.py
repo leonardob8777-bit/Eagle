@@ -31,6 +31,7 @@ properties = "\n".join(declaration(view, signature) for signature in [
     "private var canAttemptPrepare: Bool",
 ])
 failure = declaration(view, "private func failUnavailableCompatibilityPipeline()")
+engine_compatibility = declaration(view, "private func resolvePreparedEngineCompatibility()")
 assert ".disabled(isBusy || !canAttemptPrepare || isdebugged())" in view
 assert resolve.index("canResumeLegacyCompatibility(") < resolve.index("fetchkcache(")
 assert prepare.index("canResumeLegacyCompatibility(") < prepare.index("offsets_init()")
@@ -44,6 +45,7 @@ import Foundation
 enum EagleAccessState {
     case idle
     case preparing(String, Double?)
+    case ready
     case failed(String)
 }
 enum EagleLocalization {
@@ -65,6 +67,7 @@ func isdebugged() -> Bool { false }
 var offsetCalls = 0
 func offsets_init() { offsetCalls += 1 }
 
+final class Probe { var running = false }
 @MainActor final class Manager {
     var dsrunning = false
     var sbxrunning = false
@@ -74,11 +77,30 @@ func offsets_init() { offsetCalls += 1 }
     var dsready = false
     var installedEngine = "darksword"
     var preparedEngineIdentifier: String? { dsready ? installedEngine : nil }
+    var usesEngineCompatibility: Bool { dsready && installedEngine == "lara" }
+    var compatibilityResult = true
+    var events: [String] = []
+    var pendingVFS: ((Bool) -> Void)?
     var runCount = 0
     func run(completion: (Bool) -> Void) {
         runCount += 1
         dsready = true
         completion(true)
+    }
+    func resolveEngineCompatibility(completion: (Bool) -> Void) {
+        events.append("compatibility")
+        completion(compatibilityResult)
+    }
+    func vfsinit(completion: @escaping (Bool) -> Void) {
+        precondition(pendingVFS == nil)
+        events.append("vfs-start")
+        pendingVFS = completion
+    }
+    func finishVFS(_ ready: Bool) {
+        events.append(ready ? "vfs-ready" : "vfs-failed")
+        let callback = pendingVFS!
+        pendingVFS = nil
+        callback(ready)
     }
 }
 @propertyWrapper struct StateBox<Value> {
@@ -92,16 +114,22 @@ func offsets_init() { offsetCalls += 1 }
 }
 @MainActor struct ViewFixture {
     let mgr = Manager()
+    let laraProbe = Probe()
     @StateBox var state = EagleAccessState.idle
     @StateBox var legacyPipelineCalls = 0
     func tap() { prepare() }
     func resumeDirectly(reservation: UUID) {
         resolveOffsetsAndOpenSandbox(cacheReservation: reservation)
     }
+    func openSandbox() {
+        mgr.events.append("sandbox")
+        state = .ready
+    }
     /* PROPERTIES */
     /* PREPARE */
     /* RESOLVE */
     /* FAILURE */
+    /* ENGINE_COMPATIBILITY */
 }
 
 @main struct Checks {
@@ -164,6 +192,38 @@ func offsets_init() { offsetCalls += 1 }
         precondition(afterRejection != nil, "Provider rejection retained cache ownership")
         EagleKernelCacheOperation.finish(afterRejection!)
 
+        let lara = EagleAccessRoute(engineID: "lara", scope: .fullPrepare)
+        EagleAccessComposition.selectedRoute = lara
+        offsetCalls = 0
+        for alreadyEntered in [false, true] {
+            let view = ViewFixture()
+            view.mgr.installedEngine = "lara"
+            view.mgr.dsready = alreadyEntered
+            view.tap()
+            precondition(view.mgr.runCount == (alreadyEntered ? 0 : 1))
+            precondition(offsetCalls == 0 && view.legacyPipelineCalls == 0)
+            precondition(view.mgr.events == ["compatibility", "vfs-start"],
+                         "Lara skipped compatibility or overlapped sandbox with VFS")
+            view.mgr.finishVFS(true)
+            precondition(view.mgr.events == ["compatibility", "vfs-start", "vfs-ready", "sandbox"])
+            if case .ready = view.state {} else { preconditionFailure("Lara did not complete") }
+        }
+        let noCompatibility = ViewFixture()
+        noCompatibility.mgr.installedEngine = "lara"
+        noCompatibility.mgr.compatibilityResult = false
+        noCompatibility.tap()
+        precondition(noCompatibility.mgr.events == ["compatibility"])
+        if case .failed = noCompatibility.state {} else { preconditionFailure("Unverified profile reached ready") }
+
+        let failedVFS = ViewFixture()
+        failedVFS.mgr.installedEngine = "lara"
+        failedVFS.tap()
+        failedVFS.mgr.finishVFS(false)
+        precondition(failedVFS.mgr.events == ["compatibility", "vfs-start", "vfs-failed"],
+                     "Failed Lara VFS reached sandbox")
+        if case .failed = failedVFS.state {} else { preconditionFailure("Failed VFS reached ready") }
+        precondition(offsetCalls == 0 && failedVFS.legacyPipelineCalls == 0)
+
         let privateLab = EaglePrepareViewAdmission(
             route: EagleAccessRoute(engineID: "darksword", scope: .kernelStageOnly),
             fullPrepareBackendRegistered: false
@@ -173,7 +233,7 @@ func offsets_init() { offsetCalls += 1 }
         precondition(!privateLab.canResumeLegacyCompatibility(preparedEngineIdentifier: "darksword"))
         precondition(!EaglePrepareViewAdmission(route: kernelOnly,
             fullPrepareBackendRegistered: true).canAttemptPrepare(privateKernelStageLab: true))
-        print("PASS: app Prepare rejects foreign or stale providers before legacy compatibility")
+        print("PASS: provider ownership stays isolated; Lara verifies compatibility, VFS, then sandbox")
     }
 }
 '''
@@ -181,6 +241,7 @@ for name, value in {
     "ROUTES": routes, "ADMISSION": admission, "CACHE_GATE": cache_gate,
     "PROPERTIES": properties, "PREPARE": prepare, "RESOLVE": resolve_fixture,
     "FAILURE": failure,
+    "ENGINE_COMPATIBILITY": engine_compatibility,
 }.items():
     fixture = fixture.replace(f"/* {name} */", value)
 

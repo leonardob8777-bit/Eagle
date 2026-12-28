@@ -8,8 +8,9 @@ nonisolated struct EaglePrepareViewAdmission {
     let fullPrepareBackendRegistered: Bool
 
     var canStartFullPrepare: Bool {
-        route?.scope == .fullPrepare && route?.engineID == "darksword" &&
-            fullPrepareBackendRegistered
+        guard let route, route.scope == .fullPrepare,
+              fullPrepareBackendRegistered else { return false }
+        return route.engineID == "darksword" || route.engineID == "lara"
     }
 
     func canAttemptPrepare(privateKernelStageLab: Bool) -> Bool {
@@ -21,6 +22,7 @@ nonisolated struct EaglePrepareViewAdmission {
     /// The existing offset/cache flow belongs to the selected and prepared
     /// DarkSword engine. A foreign ready flag cannot grant access to it.
     func canResumeLegacyCompatibility(preparedEngineIdentifier: String?) -> Bool {
-        canStartFullPrepare && preparedEngineIdentifier == route?.engineID
+        canStartFullPrepare && route?.engineID == "darksword" &&
+            preparedEngineIdentifier == route?.engineID
     }
 }

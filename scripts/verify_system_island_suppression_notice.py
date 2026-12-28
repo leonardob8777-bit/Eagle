@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check Island preference notices distinguish readback from visible iOS 26 effects."""
+"""Check preference readback never claims unverified visible iOS 26/27 effects."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -52,7 +52,19 @@ import Foundation
             precondition(restored.es.contains("desactivado según la lectura de Eagle") && restored.es.contains("No se ha comprobado"))
             precondition(enabled.en != oldEnable && restored.en != oldRestore)
         }
-        print("PASS: iOS 26 Island notice reports preference readback without claiming a visible effect")
+        for major in [27, 28] {
+            for minor in [0, 2] {
+                let version = OperatingSystemVersion(majorVersion: major, minorVersion: minor, patchVersion: 1)
+                let enabled = EagleSystemIslandSuppressionNotice.text(enabled: true, version: version)
+                let restored = EagleSystemIslandSuppressionNotice.text(enabled: false, version: version)
+                precondition(enabled.en.contains("saved and read back") && enabled.en.contains("has not been verified"))
+                precondition(restored.en.contains("off according to readback") && restored.en.contains("has not been verified"))
+                precondition(enabled.es.contains("se leyó de nuevo") && enabled.es.contains("no se ha verificado"))
+                precondition(restored.es.contains("lectura posterior") && restored.es.contains("no se ha verificado"))
+                precondition(enabled.en != oldEnable && restored.en != oldRestore)
+            }
+        }
+        print("PASS: iOS 26/27+ Island notices distinguish preference readback from visible effect")
     }
 }
 '''
@@ -67,4 +79,4 @@ with tempfile.TemporaryDirectory(prefix="eagle-island-notice-") as directory:
     ], check=True, timeout=60)
     subprocess.run([str(binary)], check=True, timeout=30)
 
-print("PASS: both Hide Island notices are connected and translated")
+print("PASS: Hide Island wiring and existing iOS 26 translations preserved")

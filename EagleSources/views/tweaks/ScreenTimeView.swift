@@ -37,7 +37,9 @@ struct ScreenTimeView: View {
                 .accessibilityElement(children: .combine)
 
                 HStack {
-                    Text(EagleLocalization.text(en: "Preferences backup", es: "Copia de preferencias"))
+                    Text(access.usesLaraConfigurationFiles
+                        ? EagleLocalization.text(en: "Configuration backup", es: "Copia de configuración")
+                        : EagleLocalization.text(en: "Preferences backup", es: "Copia de preferencias"))
                     Spacer()
                     if backupState == .checking {
                         ProgressView()
@@ -122,7 +124,10 @@ struct ScreenTimeView: View {
                     icon: "wrench.and.screwdriver"
                 )
             } footer: {
-                Text(EagleLocalization.text(
+                Text(access.usesLaraConfigurationFiles ? EagleLocalization.text(
+                    en: "Lara saves and verifies the selected launchd entries with a configuration backup. It does not delete preferences or stop services. Reboot to apply the configuration.",
+                    es: "Lara guarda y verifica las entradas seleccionadas de launchd con una copia de configuración. No borra preferencias ni detiene servicios. Reinicia para aplicar la configuración."
+                ) : EagleLocalization.text(
                     en: "Uses the existing Screen Time operation, then verifies the resulting launchd configuration.",
                     es: "Usa la operación existente de Tiempo en Pantalla y después verifica la configuración resultante de launchd."
                 ))

@@ -1,0 +1,46 @@
+import Foundation
+
+/// Immutable transport captured on the UI actor before a font worker starts.
+/// The worker never reads or retains the app's mutable access manager.
+nonisolated struct EagleFontOperationSnapshot: Sendable {
+    enum Request: Sendable {
+        case apply(target: String, source: String)
+        case restore(target: String)
+    }
+
+    let writer: any EagleVFSWriteAccess
+    let engineGeneration: UUID
+    let engineIdentifier: String
+    let nativeGeneration: UInt64
+    let operationID: UUID
+
+    func run(
+        transaction: EagleFontTransaction,
+        request: Request,
+        validateSource: @Sendable (URL) -> Bool
+    ) -> EagleFontTransaction.Outcome {
+        guard !Thread.isMainThread else {
+            return .init(state: .rejected, message: "Font transactions require a background worker.")
+        }
+        guard eagle_rc_lease_begin_operation_if_generation(nativeGeneration) else {
+            return .init(state: .rejected, message: "Native access changed or is busy. Font files were not changed.")
+        }
+        defer { eagle_rc_lease_end_operation() }
+        return EagleVFSOperationGate.withLock {
+            let write: (String, String) -> Bool = { target, source in
+                writer.overwriteFile(target: target, source: source) == 0
+            }
+            // Cancellation is observed before the first protected write.
+            // Once a write begins, its readback and recovery always finish.
+            let mayWrite = { !Task<Never, Never>.isCancelled }
+            switch request {
+            case .apply(let target, let source):
+                return transaction.apply(target: target, source: source,
+                                         validateSource: validateSource,
+                                         shouldContinue: mayWrite, write: write)
+            case .restore(let target):
+                return transaction.restore(target: target, shouldContinue: mayWrite, write: write)
+            }
+        }
+    }
+}

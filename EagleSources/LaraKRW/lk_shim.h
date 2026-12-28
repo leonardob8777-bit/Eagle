@@ -2,6 +2,9 @@
 #define LK_SHIM_H
 
 #include <stdint.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <sys/types.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -10,12 +13,74 @@ extern "C" {
 // Puerta minima de la "caja sellada" del motor de lara (libkrw).
 // Es la UNICA superficie de lara que ve el resto de Eagle; todo lo demas
 // queda renombrado con el prefijo lk_ y no choca con DarkSword/Terminus.
-// Devuelven 0 en exito, != 0 en fallo. No habilitan Prepare ni efectos.
+// Las pruebas aisladas no habilitan Prepare ni efectos. El adaptador de Prepare
+// conserva la sesion y verifica por separado perfil, VFS y sandbox.
 
 int lk_init(void);                 // corre el exploit libkrw: deja R/W de kernel
 int lk_selftest(void);             // prueba lectura/escritura/restauracion
+int lk_prepare_selftest(void);     // prueba VFS (leer/escribir) + escape de sandbox
+int lk_rc_selftest(void);          // prueba RemoteCall: llamada remota a otro proceso
 void lk_fini(void);                // cierra la sesion
 uint64_t lk_kbase_get(void);     // base del kernel, o 0 si no esta listo
+
+// --- Proveedor de efectos de SpringBoard por lara (RemoteCall) --------------
+// Abre/cierra una sesion RemoteCall de lara hacia SpringBoard y aplica los
+// efectos de galeria. Aura, Dock e Island comparten el mismo renderer sellado
+// (lk_eagle_set_aura_studio); de momento se expone Aura. A diferencia de las
+// pruebas aisladas, esto SI dibuja un efecto: usarlo solo tras un Prepare valido.
+int  lk_sb_open(void);     //  0 ok; -1 kernel no listo; -2 SpringBoard no hallado; -3 no se pudo entrar
+bool lk_sb_is_open(void);
+int  lk_sb_close(void);    //  cierra y destruye la sesion
+// Aplica (o retira) Aura con la sesion abierta. surface: id de superficie;
+// x,y: posicion; shadowPercent 0-100; r,g,b 0-255; mode: modo del efecto;
+// flags: mascara de modulos (mascara de retiro para quitar). Devuelve el codigo
+// del renderer (0 ok; negativos = rechazo del renderer), o -100 si no hay sesion.
+int  lk_sb_apply_aura(int surface, double x, double y, int shadowPercent,
+                      int red, int green, int blue, int mode, uint32_t flags);
+
+// Superficie de Prepare: nombres propios y tipos propios, sin importar los
+// headers crudos de lara (ni su prefijo) al bridging header de Swift.
+typedef void (*lk_access_log_callback_t)(const char *message);
+typedef void (*lk_access_progress_callback_t)(double progress);
+typedef struct {
+    char name[256];
+    uint8_t d_type;
+} lk_access_vfs_entry_t;
+
+bool lk_access_ready(void);
+bool lk_access_profile_ready(void);
+uint64_t lk_access_slide(void);
+uint64_t lk_access_proc(void);
+uint64_t lk_access_task(void);
+uint64_t lk_access_read64(uint64_t address);
+uint32_t lk_access_read32(uint64_t address);
+void lk_access_write64(uint64_t address, uint64_t value);
+void lk_access_write32(uint64_t address, uint32_t value);
+void lk_access_set_callbacks(lk_access_log_callback_t log,
+                             lk_access_progress_callback_t progress);
+void lk_access_vfs_set_callbacks(lk_access_log_callback_t log,
+                                 lk_access_progress_callback_t progress);
+void lk_access_sbx_set_callback(lk_access_log_callback_t log);
+
+int lk_access_vfs_init(void);
+bool lk_access_vfs_isready(void);
+int lk_access_vfs_listdir(const char *path, lk_access_vfs_entry_t **out, int *count);
+void lk_access_vfs_freelisting(lk_access_vfs_entry_t *entries);
+int64_t lk_access_vfs_read(const char *path, void *buffer, size_t size, off_t offset);
+int64_t lk_access_vfs_filesize(const char *path);
+int lk_access_vfs_overwritefile(const char *target, const char *source);
+int lk_access_vfs_zerofile(const char *path);
+int lk_access_vfs_zeropage(const char *path, off_t offset);
+
+int lk_access_sbx_escape(void);
+uint64_t lk_access_sbx_gettoken(pid_t pid);
+char *lk_access_sbx_copytoken(pid_t pid);
+char *lk_access_sbx_issue_token(const char *extension_class, const char *path);
+void lk_access_sbx_freestr(char *value);
+int lk_access_sbx_elevate(void);
+int lk_access_apfs_own(const char *path, uid_t uid, gid_t gid);
+// Permissions only (0000-07777). File-type bits are preserved from lstat.
+int lk_access_apfs_mod(const char *path, mode_t permissions);
 
 #ifdef __cplusplus
 }

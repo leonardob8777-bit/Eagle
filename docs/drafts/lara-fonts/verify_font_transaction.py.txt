@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+"""Exercise the real streaming font transaction using only local fixtures.
+
+The writer simulates existing-target overwrite plus zero padding. No native
+engine, app build, IPA or system font is loaded or changed.
+"""
+from pathlib import Path
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "EagleSources/EagleCore/Fonts/EagleFontTransaction.swift"
+
+SWIFT = r'''
+import Darwin
+import Foundation
+
+@main struct Checks {
+    static func main() throws {
+        let name = CommandLine.arguments[1]
+        let folder = URL(fileURLWithPath: CommandLine.arguments[2])
+        let target = folder.appendingPathComponent("target.font")
+        let source = folder.appendingPathComponent("selected.font")
+        let backup = folder.appendingPathComponent("backups", isDirectory: true)
+        let identity = "iPhone17,2-24B156"
+        let entry = backup.appendingPathComponent(identity).appendingPathComponent("standard")
+        let baseline = entry.appendingPathComponent("baseline.font")
+        let original = Data(repeating: 0x41, count: name == "streaming" ? 800_000 : 64)
+        let selected = Data(repeating: 0x42, count: name == "streaming" ? 300_001 : 8)
+        try original.write(to: target)
+        try selected.write(to: source)
+        let transaction = EagleFontTransaction(configuration: .init(
+            directory: backup, identity: identity, targets: ["standard": target.path]
+        ))
+        var writes = 0
+        func overwrite(_ to: String, _ from: String) -> Bool {
+            writes += 1
+            guard let bytes = try? Data(contentsOf: URL(fileURLWithPath: from)),
+                  let current = try? Data(contentsOf: URL(fileURLWithPath: to)),
+                  bytes.count <= current.count else { return false }
+            var desired = bytes
+            desired.append(Data(repeating: 0, count: current.count - bytes.count))
+            do { try desired.write(to: URL(fileURLWithPath: to)); return true }
+            catch { return false }
+        }
+        func partial() {
+            var current = try! Data(contentsOf: target)
+            current[0] = 0x99
+            try! current.write(to: target)
+        }
+        func pendingCount() -> Int {
+            ((try? FileManager.default.contentsOfDirectory(at: entry, includingPropertiesForKeys: nil)) ?? [])
+                .filter { $0.lastPathComponent.hasPrefix("pending-") }.count
+        }
+        func apply() -> EagleFontTransaction.Outcome {
+            transaction.apply(target: target.path, source: source.path, write: overwrite)
+        }
+        switch name {
+        case "apply", "streaming":
+            let result = transaction.apply(target: target.path, source: source.path) { to, from in
+                precondition((try! Data(contentsOf: baseline)) == original,
+                             "The first persistent baseline must exist before the first write")
+                precondition(FileManager.default.fileExists(atPath: entry.appendingPathComponent("baseline.json").path))
+                return overwrite(to, from)
+            }
+            var expected = selected
+            expected.append(Data(repeating: 0, count: original.count - selected.count))
+            precondition(result.state == .applied && result.succeeded && result.baselineAvailable)
+            precondition((try! Data(contentsOf: target)) == expected && pendingCount() == 0)
+            precondition(transaction.validBaselineTargets() == [target.path])
+        case "first-baseline":
+            precondition(apply().succeeded)
+            try Data(repeating: 0x43, count: 12).write(to: source)
+            precondition(apply().succeeded)
+            precondition((try! Data(contentsOf: baseline)) == original)
+            precondition(transaction.restore(target: target.path, write: overwrite).succeeded)
+            precondition((try! Data(contentsOf: target)) == original)
+        case "already-desired":
+            precondition(apply().succeeded)
+            let before = writes
+            let repeated = apply()
+            precondition(repeated.state == .alreadyDesired && repeated.succeeded && writes == before)
+        case "restore":
+            precondition(apply().succeeded)
+            let restored = transaction.restore(target: target.path, write: overwrite)
+            precondition(restored.succeeded && (try! Data(contentsOf: target)) == original && pendingCount() == 0)
+        case "restore-original":
+            precondition(apply().succeeded)
+            try original.write(to: target)
+            let before = writes
+            precondition(transaction.restore(target: target.path, write: overwrite).state == .alreadyDesired)
+            precondition(writes == before)
+        case "oversize":
+            try Data(repeating: 1, count: 65).write(to: source)
+            let result = apply()
+            precondition(result.state == .rejected && writes == 0)
+            precondition(!FileManager.default.fileExists(atPath: baseline.path))
+        case "empty-source":
+            try Data().write(to: source)
+            precondition(apply().state == .rejected && writes == 0)
+        case "unknown-target":
+            let result = transaction.apply(target: folder.appendingPathComponent("other").path,
+                                           source: source.path, write: overwrite)
+            precondition(result.state == .rejected && writes == 0)
+        case "bad-identity":
+            let bad = EagleFontTransaction(configuration: .init(
+                directory: backup, identity: "../../invalid", targets: ["standard": target.path]))
+            precondition(bad.apply(target: target.path, source: source.path, write: overwrite).state == .rejected)
+            precondition(writes == 0)
+        case "missing-target":
+            try FileManager.default.removeItem(at: target)
+            precondition(apply().state == .rejected && writes == 0)
+        case "missing-baseline":
+            precondition(transaction.restore(target: target.path, write: overwrite).state == .rejected && writes == 0)
+        case "corrupt-baseline":
+            precondition(apply().succeeded)
+            let broken = Data(repeating: 9, count: original.count)
+            try broken.write(to: baseline)
+            let before = writes
+            precondition(transaction.validBaselineTargets().isEmpty)
+            precondition(transaction.restore(target: target.path, write: overwrite).state == .rejected && writes == before)
+            precondition((try! Data(contentsOf: baseline)) == broken)
+        case "wrong-receipt", "wrong-hash":
+            precondition(apply().succeeded)
+            let receipt = entry.appendingPathComponent("baseline.json")
+            var dictionary = try JSONSerialization.jsonObject(with: Data(contentsOf: receipt)) as! [String: Any]
+            if name == "wrong-receipt" { dictionary["identity"] = "iPhone19,3-24A446" }
+            else { dictionary["sha256"] = "bad" }
+            try JSONSerialization.data(withJSONObject: dictionary).write(to: receipt)
+            let before = writes
+            precondition(transaction.restore(target: target.path, write: overwrite).state == .rejected && writes == before)
+            precondition((try! Data(contentsOf: baseline)) == original)
+        case "accepted-noop":
+            let result = transaction.apply(target: target.path, source: source.path) { _, _ in writes += 1; return true }
+            precondition(result.state == .unchanged && !result.succeeded && writes == 1)
+            precondition((try! Data(contentsOf: target)) == original && pendingCount() == 0)
+        case "reported-failure":
+            var calls = 0
+            let result = transaction.apply(target: target.path, source: source.path) { to, from in
+                calls += 1
+                let applied = overwrite(to, from)
+                return calls == 1 ? false : applied
+            }
+            precondition(result.state == .recovered && !result.succeeded && calls == 2)
+            precondition((try! Data(contentsOf: target)) == original)
+        case "partial-recovered":
+            var calls = 0
+            let result = transaction.apply(target: target.path, source: source.path) { to, from in
+                calls += 1
+                if calls == 1 { partial(); return true }
+                return overwrite(to, from)
+            }
+            precondition(result.state == .recovered && !result.succeeded && pendingCount() == 0)
+            precondition((try! Data(contentsOf: target)) == original)
+        case "partial-unrecovered":
+            let result = transaction.apply(target: target.path, source: source.path) { _, _ in
+                writes += 1; partial(); return false
+            }
+            precondition(result.state == .recoveryRequired && !result.succeeded && pendingCount() == 1)
+            let before = writes
+            precondition(apply().state == .rejected && writes == before)
+            precondition((try! Data(contentsOf: baseline)) == original)
+            precondition(transaction.restore(target: target.path, write: overwrite).succeeded)
+            precondition((try! Data(contentsOf: target)) == original && pendingCount() == 0)
+        case "wrong-padding":
+            var calls = 0
+            let result = transaction.apply(target: target.path, source: source.path) { to, from in
+                calls += 1
+                if calls == 1 {
+                    var bytes = try! Data(contentsOf: URL(fileURLWithPath: from))
+                    bytes.append(Data(repeating: 0x7f, count: original.count - bytes.count))
+                    try! bytes.write(to: target)
+                    return true
+                }
+                return overwrite(to, from)
+            }
+            precondition(result.state == .recovered && !result.succeeded && calls == 2)
+            precondition((try! Data(contentsOf: target)) == original)
+        case "source-validator":
+            let result = transaction.apply(target: target.path, source: source.path,
+                                           validateSource: { _ in false }, write: overwrite)
+            precondition(result.state == .rejected && writes == 0)
+            precondition((try! Data(contentsOf: target)) == original)
+        case "source-race":
+            let result = transaction.apply(target: target.path, source: source.path,
+                validateSource: { staged in try! Data(repeating: 5, count: 8).write(to: staged); return true }, write: overwrite)
+            precondition(result.state == .rejected && writes == 0)
+            precondition((try! Data(contentsOf: target)) == original)
+        case "target-race":
+            let changed = Data(repeating: 0x55, count: original.count)
+            let result = transaction.apply(target: target.path, source: source.path,
+                validateSource: { _ in try! changed.write(to: target); return true }, write: overwrite)
+            precondition(result.state == .rejected && writes == 0)
+            precondition((try! Data(contentsOf: target)) == changed && (try! Data(contentsOf: baseline)) == original)
+        case "source-symlink":
+            let link = folder.appendingPathComponent("source-link")
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: source)
+            let result = transaction.apply(target: target.path, source: link.path, write: overwrite)
+            precondition(result.state == .rejected && writes == 0)
+        case "target-symlink":
+            try FileManager.default.removeItem(at: target)
+            try FileManager.default.createSymbolicLink(at: target, withDestinationURL: source)
+            precondition(apply().state == .rejected && writes == 0)
+            precondition((try! Data(contentsOf: source)) == selected)
+        case "baseline-symlink":
+            precondition(apply().succeeded)
+            try FileManager.default.removeItem(at: baseline)
+            try FileManager.default.createSymbolicLink(at: baseline, withDestinationURL: target)
+            let before = writes
+            precondition(transaction.restore(target: target.path, write: overwrite).state == .rejected && writes == before)
+        case "backup-symlink":
+            let elsewhere = folder.appendingPathComponent("elsewhere", isDirectory: true)
+            try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(at: backup, withDestinationURL: elsewhere)
+            precondition(apply().state == .rejected && writes == 0)
+            precondition((try! FileManager.default.contentsOfDirectory(atPath: elsewhere.path)).isEmpty)
+        case "size-change":
+            precondition(apply().succeeded)
+            let changed = Data(repeating: 3, count: 32)
+            try changed.write(to: target)
+            let before = writes
+            precondition(transaction.restore(target: target.path, write: overwrite).state == .rejected && writes == before)
+            precondition((try! Data(contentsOf: target)) == changed && (try! Data(contentsOf: baseline)) == original)
+        case "interrupted":
+            precondition(apply().succeeded)
+            let pending = entry.appendingPathComponent("pending-interrupted", isDirectory: true)
+            try FileManager.default.createDirectory(at: pending, withIntermediateDirectories: true)
+            try Data("preserved recovery".utf8).write(to: pending.appendingPathComponent("before.font"))
+            let before = writes
+            precondition(apply().state == .rejected && writes == before)
+            precondition(transaction.restore(target: target.path, write: overwrite).succeeded)
+            precondition(pendingCount() == 0 && (try! Data(contentsOf: target)) == original)
+        case "limit":
+            let bounded = EagleFontTransaction(configuration: .init(
+                directory: backup, identity: identity, targets: ["standard": target.path], maximumBytes: 32))
+            precondition(bounded.apply(target: target.path, source: source.path, write: overwrite).state == .rejected)
+            precondition(writes == 0)
+        case "wrong-device":
+            precondition(apply().succeeded)
+            let other = EagleFontTransaction(configuration: .init(
+                directory: backup, identity: "iPhone19,3-24A446", targets: ["standard": target.path]))
+            let before = writes
+            precondition(other.validBaselineTargets().isEmpty)
+            precondition(other.restore(target: target.path, write: overwrite).state == .rejected && writes == before)
+        case "corrupt-rollback":
+            let result = transaction.apply(target: target.path, source: source.path) { _, staged in
+                writes += 1
+                partial()
+                let before = URL(fileURLWithPath: staged).deletingLastPathComponent().appendingPathComponent("before.font")
+                try! Data(repeating: 6, count: 64).write(to: before)
+                return false
+            }
+            precondition(result.state == .recoveryRequired && writes == 1 && pendingCount() == 1)
+            precondition((try! Data(contentsOf: baseline)) == original)
+        case "nonregular":
+            let pipe = folder.appendingPathComponent("pipe.font")
+            precondition(mkfifo(pipe.path, 0o600) == 0)
+            let result = transaction.apply(target: target.path, source: pipe.path, write: overwrite)
+            precondition(result.state == .rejected && writes == 0)
+        case "same-file":
+            let result = transaction.apply(target: target.path, source: target.path, write: overwrite)
+            precondition(result.state == .alreadyDesired && result.succeeded && writes == 0)
+            precondition((try! Data(contentsOf: baseline)) == original)
+        default: fatalError("Unknown scenario")
+        }
+        print("PASS: font transaction \(name)")
+    }
+}
+'''
+
+SCENARIOS = [
+    "apply", "streaming", "first-baseline", "already-desired", "restore", "restore-original",
+    "oversize", "empty-source", "unknown-target", "bad-identity", "missing-target", "missing-baseline",
+    "corrupt-baseline", "wrong-receipt", "wrong-hash", "accepted-noop", "reported-failure",
+    "partial-recovered", "partial-unrecovered", "wrong-padding", "source-validator", "source-race",
+    "target-race", "source-symlink", "target-symlink", "baseline-symlink", "backup-symlink",
+    "size-change", "interrupted", "limit", "wrong-device", "corrupt-rollback", "nonregular", "same-file",
+]
+
+with tempfile.TemporaryDirectory(prefix="eagle-font-transaction-") as directory:
+    folder = Path(directory)
+    harness = folder / "Checks.swift"
+    harness.write_text(SWIFT)
+    binary = folder / "verify"
+    subprocess.run([
+        "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
+        "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+        str(SOURCE), str(harness), "-o", str(binary),
+    ], check=True, timeout=60)
+    for scenario in SCENARIOS:
+        fixture = folder / scenario
+        fixture.mkdir()
+        subprocess.run([str(binary), scenario, str(fixture)], check=True, timeout=15)

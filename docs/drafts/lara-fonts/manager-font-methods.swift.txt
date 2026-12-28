@@ -1,0 +1,40 @@
+    private var fontOperationID: UUID?
+
+    /// Captures a Sendable font writer while the UI actor owns the readiness
+    /// decision. The worker reserves this exact native generation before I/O.
+    func beginFontFileOperation() -> EagleFontOperationSnapshot? {
+        guard fontOperationID == nil, dsready, vfsready,
+              !fileopinprogress, !dsrunning, !vfsrunning, !sbxrunning else { return nil }
+        #if !DISABLE_REMOTECALL
+        guard !rcrunning else { return nil }
+        #endif
+        var nativeGeneration: UInt64 = 0
+        guard eagle_rc_lease_snapshot_generation(&nativeGeneration) else { return nil }
+        let operationID = UUID()
+        let snapshot = EagleFontOperationSnapshot(
+            writer: prepareEngine,
+            engineGeneration: prepareEngineGeneration,
+            engineIdentifier: prepareEngine.identifier,
+            nativeGeneration: nativeGeneration,
+            operationID: operationID
+        )
+        fontOperationID = operationID
+        fileopinprogress = true
+        return snapshot
+    }
+
+    /// A stale completion cannot clear another operation's flag or advertise
+    /// font success through a replacement native transport.
+    func finishFontFileOperation(_ snapshot: EagleFontOperationSnapshot) -> Bool {
+        guard fontOperationID == snapshot.operationID else { return false }
+        var nativeGeneration: UInt64 = 0
+        let current = dsready && vfsready && !dsrunning &&
+            prepareEngineGeneration == snapshot.engineGeneration &&
+            prepareEngine.identifier == snapshot.engineIdentifier &&
+            eagle_rc_lease_snapshot_generation(&nativeGeneration) &&
+            nativeGeneration == snapshot.nativeGeneration
+        fontOperationID = nil
+        fileopinprogress = false
+        return current
+    }
+

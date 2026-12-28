@@ -15,7 +15,8 @@ final class EagleWallpaperGalleryAccess: ObservableObject {
 
     /// Shared presentation rule for the gallery and Compatibility Center.
     static var showsExperimentalInstallation: Bool {
-        EaglePosterBoardExperimentPolicy.usesExperimentalRoute(
+        guard !EaglePosterBoardAccesses.usesLaraRoute else { return false }
+        return EaglePosterBoardExperimentPolicy.usesExperimentalRoute(
             ProcessInfo.processInfo.operatingSystemVersion
         )
     }

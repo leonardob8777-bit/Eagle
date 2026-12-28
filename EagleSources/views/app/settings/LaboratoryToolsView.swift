@@ -67,7 +67,8 @@ struct LaboratoryToolsView: View {
             .fileImporter(isPresented: $showkcacheimport, allowedContentTypes: [.data], allowsMultipleSelection: false) { result in
                 switch result {
                 case .success(let urls):
-                    guard let url = urls.first else { return }
+                    guard mgr.canUseLegacyKernelCacheTools, let url = urls.first else { return }
+                    guard let cacheReservation = reserveLegacyKernelCacheOperation() else { return }
                     importingkcache = true
                     DispatchQueue.global(qos: .userInitiated).async {
                         let shouldStopAccess = url.startAccessingSecurityScopedResource()
@@ -77,8 +78,7 @@ struct LaboratoryToolsView: View {
                             }
                         }
                         let outcome: EagleKernelCachePublication.ImportResult
-                        let cacheReservation = EagleKernelCacheOperation.tryBegin()
-                        if cacheReservation != nil, let docs = FileManager.default.urls(
+                        if let docs = FileManager.default.urls(
                             for: .documentDirectory, in: .userDomainMask
                         ).first {
                             outcome = EagleKernelCachePublication.importFile(
@@ -87,12 +87,17 @@ struct LaboratoryToolsView: View {
                                 validatePublished: { dlkcache() }
                             )
                         } else {
-                            outcome = cacheReservation == nil ? .busy : .rejected
+                            outcome = .rejected
                         }
                         if case .recoveryFailed = outcome {
                             eagle_clear_cached_kernelcache_preferences()
                         }
                         DispatchQueue.main.async {
+                            defer {
+                                importingkcache = false
+                                EagleKernelCacheOperation.finish(cacheReservation)
+                            }
+                            guard mgr.canUseLegacyKernelCacheTools else { return }
                             switch outcome {
                             case .applied:
                                 mgr.hasOffsets = true
@@ -130,10 +135,6 @@ struct LaboratoryToolsView: View {
                                     )
                                 )
                             }
-                            importingkcache = false
-                            if let cacheReservation {
-                                EagleKernelCacheOperation.finish(cacheReservation)
-                            }
                         }
                     }
                 case .failure:
@@ -155,6 +156,15 @@ struct LaboratoryToolsView: View {
                 Text(EagleLocalization.text(
                     en: "Choose the Laboratory channel on Customize to use these tools.",
                     es: "Elige el canal Laboratorio en Personalizar para usar estas herramientas."
+                ))
+                .foregroundStyle(.secondary)
+            }
+        } else if !mgr.canUseLegacyKernelCacheTools {
+            Section {
+                laboratoryStatus
+                Text(EagleLocalization.text(
+                    en: "The selected engine uses its own compatibility data. DarkSword's kernelcache, offset editor and remote-call tools are unavailable for this provider.",
+                    es: "El motor seleccionado usa sus propios datos de compatibilidad. El kernelcache, el editor de offsets y las herramientas de llamadas remotas de DarkSword no están disponibles para este proveedor."
                 ))
                 .foregroundStyle(.secondary)
             }
@@ -184,28 +194,20 @@ struct LaboratoryToolsView: View {
             Section {
                 if !mgr.hasOffsets {
                     Button {
-                        guard !dlingkcache else { return }
+                        guard mgr.canUseLegacyKernelCacheTools, !dlingkcache else { return }
+                        guard let cacheReservation = reserveLegacyKernelCacheOperation() else { return }
                         dlingkcache = true
                         let cacheCapture = mgr.kernelCacheCapture
 
                         DispatchQueue.global(qos: .userInitiated).async {
-                            guard let cacheReservation = EagleKernelCacheOperation.tryBegin() else {
-                                DispatchQueue.main.async {
-                                    dlingkcache = false
-                                    mgr.logmsg("Kernelcache fetch deferred: another operation is running")
-                                    Alertinator.shared.alert(
-                                        title: EagleLocalization.text(en: "Kernelcache busy", es: "Kernelcache ocupado"),
-                                        body: EagleLocalization.text(
-                                            en: "Eagle is busy with another operation. Try again when it finishes.",
-                                            es: "Eagle está ocupado con otra operación. Reinténtalo cuando termine."
-                                        )
-                                    )
-                                }
-                                return
-                            }
                             let outcome = fetchkcache(capture: cacheCapture, reservation: cacheReservation,
                                                       validatePublished: { dlkcache() })
                             DispatchQueue.main.async {
+                                defer {
+                                    dlingkcache = false
+                                    EagleKernelCacheOperation.finish(cacheReservation)
+                                }
+                                guard mgr.canUseLegacyKernelCacheTools else { return }
                                 mgr.hasOffsets = outcome == .loaded
                                 if outcome == .recoveryRequired {
                                     mgr.logmsg("Kernelcache capture requires recovery; previous backup was retained")
@@ -217,8 +219,6 @@ struct LaboratoryToolsView: View {
                                         )
                                     )
                                 }
-                                dlingkcache = false
-                                EagleKernelCacheOperation.finish(cacheReservation)
                             }
                         }
                     } label: {
@@ -235,7 +235,7 @@ struct LaboratoryToolsView: View {
                     .disabled(dlingkcache || !mgr.dsready)
 
                     Button {
-                        guard !importingkcache else { return }
+                        guard mgr.canUseLegacyKernelCacheTools, !importingkcache else { return }
                         showkcacheimport = true
                     } label: {
                         HStack {
@@ -380,7 +380,24 @@ struct LaboratoryToolsView: View {
         .padding(.vertical, 4)
     }
 
+    private func reserveLegacyKernelCacheOperation() -> UUID? {
+        guard mgr.canUseLegacyKernelCacheTools else { return nil }
+        guard let reservation = EagleKernelCacheOperation.tryBegin() else {
+            mgr.logmsg("Kernelcache operation deferred: another operation is running")
+            Alertinator.shared.alert(
+                title: EagleLocalization.text(en: "Kernelcache busy", es: "Kernelcache ocupado"),
+                body: EagleLocalization.text(
+                    en: "Eagle is busy with another operation. Try again when it finishes.",
+                    es: "Eagle está ocupado con otra operación. Reinténtalo cuando termine."
+                )
+            )
+            return nil
+        }
+        return reservation
+    }
+
     private func clearKcacheData() {
+        guard mgr.canUseLegacyKernelCacheTools else { return }
         guard EagleKernelCacheOperation.tryRun({ clearKcacheDataUnlocked() }) != nil else {
             mgr.logmsg("Kernelcache cleanup deferred: another operation is running")
             Alertinator.shared.alert(
@@ -395,6 +412,7 @@ struct LaboratoryToolsView: View {
     }
 
     private func clearKcacheDataUnlocked() {
+        guard mgr.canUseLegacyKernelCacheTools else { return }
         let fm = FileManager.default
         guard let docsPath = fm.urls(for: .documentDirectory, in: .userDomainMask).first else {
             mgr.logmsg("Failed to locate Documents for kernelcache cleanup")

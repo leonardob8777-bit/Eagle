@@ -45,12 +45,14 @@ import Foundation
     return launchResult
 }
 nonisolated struct Engine: Sendable {
-    let identifier = "darksword"
+    let identifier: String
     let canAttemptAccess: Bool
 }
 @MainActor enum EaglePosterBoardAccesses {
     static var installReady = false
-    static var selected: Engine { Engine(canAttemptAccess: installReady) }
+    static var engineID = "darksword"
+    static var usesLaraRoute: Bool { engineID == "lara" }
+    static var selected: Engine { Engine(identifier: engineID, canAttemptAccess: installReady) }
 }
 nonisolated struct InstallResult: Sendable {
     let installedCount: Int
@@ -145,7 +147,15 @@ nonisolated func eagleSystemBuild() -> String? { "fixture" }
         precondition(EagleWallpaperGalleryTransport.downloads == ["first"], "Second install started during settle")
         await installation.value
         precondition(store.installingID == nil && launched.last == "com.apple.PosterBoard")
-        print("PASS: live readiness, picker failure/clear state, and installation gate through picker-settle delay")
+        EaglePosterBoardAccesses.engineID = "lara"
+        UserDefaults.standard.set("unknown", forKey: methodKey)
+        precondition(!EagleWallpaperGalleryAccess.showsExperimentalInstallation,
+                     "prepared Lara route cannot display an App Group requirement")
+        await store.install(second)
+        precondition(EagleWallpaperGalleryTransport.downloads == ["first", "second"] && store.didInstall,
+                     "Lara installation cannot require an experimental App Group method prompt")
+        precondition(store.resultMessage?.contains("lara") == true)
+        print("PASS: gallery readiness, picker, install gate and prepared Lara method routing")
     }
 }
 """

@@ -55,6 +55,7 @@ nonisolated enum Event: Equatable {
 
     let name: String
     var prepared = false
+    var selectedEngine = "darksword"
     var sandboxReady = false
     var preparedReads = 0
     var sandboxReads = 0
@@ -62,6 +63,7 @@ nonisolated enum Event: Equatable {
         preparedReads += 1
         return prepared
     }
+    var hasPreparedRemoteCallBackend: Bool { dsready && selectedEngine == "darksword" }
     var sbxready: Bool {
         sandboxReads += 1
         return sandboxReady
@@ -116,6 +118,13 @@ nonisolated enum Event: Equatable {
         second.sandboxReady = true
         precondition(!access.isPrepared && other.isSandboxReady)
         precondition(first.preparedReads == 3 && first.sandboxReads == 2)
+        first.prepared = true
+        first.selectedEngine = "lara"
+        precondition(!access.isPrepared && access.isSandboxReady,
+                     "Lara file readiness must not announce a live icon transport")
+        first.selectedEngine = "darksword"
+        precondition(access.isPrepared)
+        first.prepared = false
 
         let firstSession = RemoteCall("first-session")
         let secondSession = RemoteCall("second-session")

@@ -8,6 +8,8 @@ nonisolated enum EaglePrepareEngineRegistry {
         switch route.engineID {
         case EagleLegacyDarkSwordRoute.engineID:
             return EagleDarkSwordPrepareEngine()
+        case EagleLaraKernelRoute.engineID:
+            return EagleLaraPrepareEngine()
         default:
             return nil
         }

@@ -4,6 +4,17 @@ import Foundation
 nonisolated struct EagleOTASettingsAccess: Sendable {
     let readConfiguration: @Sendable () -> EagleLaunchdConfigurationState?
     let setDisabled: @Sendable (Bool) -> Bool
+    let usesLaraConfigurationFiles: Bool
+
+    init(
+        readConfiguration: @escaping @Sendable () -> EagleLaunchdConfigurationState?,
+        setDisabled: @escaping @Sendable (Bool) -> Bool,
+        usesLaraConfigurationFiles: Bool = false
+    ) {
+        self.readConfiguration = readConfiguration
+        self.setDisabled = setDisabled
+        self.usesLaraConfigurationFiles = usesLaraConfigurationFiles
+    }
 
     static let live = EagleOTASettingsAccess(
         readConfiguration: {

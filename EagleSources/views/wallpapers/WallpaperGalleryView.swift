@@ -170,7 +170,7 @@ struct WallpaperGalleryView: View {
             }
         }
         .toolbar {
-            if EagleWallpaperGalleryAccess.showsExperimentalInstallation {
+            if EaglePosterBoardAccesses.usesLaraRoute || EagleWallpaperGalleryAccess.showsExperimentalInstallation {
                 ToolbarItem(placement: .navigationBarTrailing) { laboratoryTools }
             }
             if mode != nil {
@@ -247,12 +247,19 @@ struct WallpaperGalleryView: View {
         }
     }
 
-    /// Only where wallpapers are installed through an experimental route.
+    private var laraWallpaperRoute: Bool { EaglePosterBoardAccesses.usesLaraRoute }
+    private var wallpaperRestorePaused: Bool {
+        EaglePosterBoardExperimentPolicy.mutationPaused(for: EaglePosterBoardAccesses.selected.identifier)
+    }
+    private var wallpaperAccessMethod: String { laraWallpaperRoute ? "prepared-lara" : kamuiInstallMethod }
+
+    /// Prepared Lara custody and the separately paused experimental routes.
     private var laboratoryTools: some View {
         Menu {
             Section {
                 Button {
-                    choosingKamuiInstallMethod = true
+                    if laraWallpaperRoute { diagnoseKamuiAccess(method: "prepared-lara") }
+                    else { choosingKamuiInstallMethod = true }
                 } label: {
                     Label(EagleLocalization.text(
                         en: "Record read-only PosterBoard diagnosis",
@@ -264,30 +271,31 @@ struct WallpaperGalleryView: View {
                     checkKamuiAccess()
                 } label: {
                     Label(EagleLocalization.text(
-                        en: "Verify experimental wallpaper access",
-                        es: "Verificar acceso experimental a Fondos"
+                        en: laraWallpaperRoute ? "Verify prepared wallpaper access" : "Verify experimental wallpaper access",
+                        es: laraWallpaperRoute ? "Verificar acceso preparado a Fondos" : "Verificar acceso experimental a Fondos"
                     ), systemImage: "checkmark.shield")
                 }
-                .disabled(kamuiInstallMethod == "unknown" || gallery.installingID != nil)
+                .disabled((!laraWallpaperRoute && kamuiInstallMethod == "unknown") || gallery.installingID != nil)
                 if EaglePosterBoardAccesses.selected.latestInstalledDestination != nil {
                     Button {
-                        if EaglePosterBoardExperimentPolicy.mutationPaused {
-                            diagnoseKamuiAccess(method: kamuiInstallMethod)
+                        if wallpaperRestorePaused {
+                            diagnoseKamuiAccess(method: wallpaperAccessMethod)
                         } else {
                             restoreLatestKamuiWallpaper()
                         }
                     } label: {
                         Label(EagleLocalization.text(
-                            en: EaglePosterBoardExperimentPolicy.mutationPaused
+                            en: wallpaperRestorePaused
                                 ? "Check wallpaper recovery status"
-                                : "Restore last adapter test wallpaper",
-                            es: EaglePosterBoardExperimentPolicy.mutationPaused
+                                : (laraWallpaperRoute ? "Restore last Eagle wallpaper" : "Restore last adapter test wallpaper"),
+                            es: wallpaperRestorePaused
                                 ? "Consultar el estado de recuperación del fondo"
-                                : "Restaurar el último fondo de prueba del adaptador"
-                        ), systemImage: EaglePosterBoardExperimentPolicy.mutationPaused
+                                : (laraWallpaperRoute ? "Restaurar el último fondo de Eagle" : "Restaurar el último fondo de prueba del adaptador")
+                        ), systemImage: wallpaperRestorePaused
                             ? "doc.text.magnifyingglass" : "arrow.uturn.backward.circle")
                     }
-                    .disabled(gallery.installingID != nil)
+                    .disabled(gallery.installingID != nil ||
+                              (!wallpaperRestorePaused && !EaglePosterBoardAccesses.selected.canAttemptAccess))
                 }
             }
         } label: {
@@ -309,7 +317,7 @@ struct WallpaperGalleryView: View {
         let engine = EaglePosterBoardAccesses.selected
         Task {
             kamuiResult = await EaglePosterBoardDiagnosticService.live.verify(
-                engine: engine, method: kamuiInstallMethod
+                engine: engine, method: wallpaperAccessMethod
             )
         }
     }
@@ -319,7 +327,7 @@ struct WallpaperGalleryView: View {
         guard let destination = engine.latestInstalledDestination else { return }
         Task {
             kamuiResult = await EaglePosterBoardDiagnosticService.live.restore(
-                engine: engine, destination: destination, method: kamuiInstallMethod
+                engine: engine, destination: destination, method: wallpaperAccessMethod
             )
         }
     }
