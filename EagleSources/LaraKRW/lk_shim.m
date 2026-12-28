@@ -505,6 +505,19 @@ int lk_sb_open(void) {
 
 bool lk_sb_is_open(void) { return g_lk_sb_session != nil; }
 
+// pid de SpringBoard leido por el kernel de lara. El find_process_pid GLOBAL que
+// ve Swift es el de DarkSword (procbyname + eagle_decrypt_kernel_read_access),
+// inerte bajo lara -> devuelve -1. Aqui leemos el pid del proc con el krw de lara
+// (proc_find_by_name + ds_kread32 van al puente de lara). Devuelve -1 si lara no
+// esta listo, para que Swift caiga al lookup de DarkSword en sesiones DarkSword.
+int lk_sb_pid(void) {
+    if (!lk_access_ready()) return -1;
+    uint64_t sbproc = proc_find_by_name("SpringBoard");
+    if (!sbproc) return -1;
+    pid_t pid = ds_kread32(sbproc + off_proc_p_pid);
+    return (pid > 0) ? (int)pid : -1;
+}
+
 int lk_sb_close(void) {
     if (!g_lk_sb_session) return 0;
     @autoreleasepool {

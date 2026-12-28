@@ -415,3 +415,33 @@ nonisolated struct EagleLaraPrepareEngine: EaglePrepareEngine, EaglePrepareCompa
         EagleLaraNativeOperation.withSession(unavailable: 0) { lk_access_task() }
     }
 }
+
+/// Visual SpringBoard effects over lara. `enterNative()` never calls `lk_fini`,
+/// so after Prepare the verified kernel session stays live; this opens a fresh
+/// `lk_RemoteCall` into SpringBoard, paints through the sealed renderer, then
+/// closes it — all under the same native-operation lease and VFS gate that
+/// serialize every other lara call, so Prepare cannot replace the session
+/// mid-apply. Verified painting the Dynamic Island red on iPhone17,2/iOS 27.2.1
+/// (appliedFlags=0x1).
+extension EagleLaraPrepareEngine: EagleSpringBoardAuraAccess {
+    func applySpringBoardAura(
+        surface: Int32,
+        x: Double,
+        y: Double,
+        shadowPercent: Int32,
+        red: Int32,
+        green: Int32,
+        blue: Int32,
+        mode: Int32,
+        flags: UInt32
+    ) -> Int32 {
+        EagleLaraNativeOperation.withSession(unavailable: -100) {
+            let opened = lk_sb_open()
+            guard opened == 0 else { return opened }
+            defer { lk_sb_close() }
+            return lk_sb_apply_aura(
+                surface, x, y, shadowPercent, red, green, blue, mode, flags
+            )
+        }
+    }
+}

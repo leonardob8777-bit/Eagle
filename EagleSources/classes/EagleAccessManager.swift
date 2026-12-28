@@ -384,6 +384,14 @@ final class EagleAccessManager: ObservableObject {
         dsready && prepareEngine is any EaglePrepareCompatibilityAccess
     }
 
+    /// The prepared engine's own SpringBoard Aura transport, when it has one.
+    /// lara supplies this (it has no `RemoteCall`); DarkSword returns nil and
+    /// keeps using the `RemoteCall` path. nil unless Prepare has completed.
+    var preparedSpringBoardAuraAccess: (any EagleSpringBoardAuraAccess)? {
+        guard dsready else { return nil }
+        return prepareEngine as? any EagleSpringBoardAuraAccess
+    }
+
     /// Verify backend-owned compatibility on a worker, retaining the selected
     /// engine and rejecting stale completion after an engine replacement.
     /// The shared reservation also excludes Clear/Fetch and another Prepare.

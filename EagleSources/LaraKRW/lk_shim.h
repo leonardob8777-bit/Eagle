@@ -30,6 +30,7 @@ uint64_t lk_kbase_get(void);     // base del kernel, o 0 si no esta listo
 // pruebas aisladas, esto SI dibuja un efecto: usarlo solo tras un Prepare valido.
 int  lk_sb_open(void);     //  0 ok; -1 kernel no listo; -2 SpringBoard no hallado; -3 no se pudo entrar
 bool lk_sb_is_open(void);
+int  lk_sb_pid(void);      //  pid de SpringBoard leido por el kernel de lara; -1 si lara no esta listo
 int  lk_sb_close(void);    //  cierra y destruye la sesion
 // Aplica (o retira) Aura con la sesion abierta. surface: id de superficie;
 // x,y: posicion; shadowPercent 0-100; r,g,b 0-255; mode: modo del efecto;

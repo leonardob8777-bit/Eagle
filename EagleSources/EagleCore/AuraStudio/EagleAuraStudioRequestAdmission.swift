@@ -11,6 +11,10 @@ struct EagleAuraStudioRequestAdmission {
     let islandUnavailableMessage: () -> String
     let debuggerAttached: () -> Bool
     let accessReady: () -> Bool
+    /// True only when the prepared engine supplies its own SpringBoard Aura
+    /// transport (lara). It admits the renderer on iOS releases the static
+    /// DarkSword table does not cover, without widening DarkSword admission.
+    let laraAuraReady: () -> Bool
     let readSelectedTarget: () -> EagleAuraStudioTarget
     let flagForTarget: (EagleAuraStudioTarget) -> UInt32
     let allowsMode: (EagleAuraStudioMode, EagleAuraStudioTarget) -> Bool
@@ -85,7 +89,10 @@ struct EagleAuraStudioRequestAdmission {
                 modelIdentifier: modelIdentifier
             )
         } ?? EagleSpringBoardEffectIdentity.supportsRenderer(version)
-        guard rendererAdmitted else {
+        // lara admits its own sealed renderer on iOS releases the static table
+        // omits (e.g. iOS 27), but only for the Island surface verified on-device.
+        // Dock stays gated until it is verified, keeping the fail-closed posture.
+        guard rendererAdmitted || (laraAuraReady() && requestedTarget == .island) else {
             finish(localizedText(
                 "This iOS release has no admitted Aura Studio renderer. Nothing was sent to SpringBoard.",
                 "Esta versión de iOS no tiene un motor Aura Studio admitido. No se envió nada a SpringBoard."

@@ -280,13 +280,21 @@ struct AuraStudioView: View {
         EagleAuraStudioCapability(
             localSafetyBlocked: { applySafetyBlocked },
             remoteSafetyLocked: { mgr.rcSafetyLocked },
-            prepareAdmitted: { eagleSupportAssessment().allowsPrepare },
+            // lara's Prepare succeeds on iOS releases the legacy assessment caps
+            // out (e.g. iOS 27) through its own route, so admit the Apply button
+            // once lara's Aura transport is ready. nil for DarkSword -> untouched.
+            prepareAdmitted: { eagleSupportAssessment().allowsPrepare || mgr.preparedSpringBoardAuraAccess != nil },
             rendererAdmitted: {
                 EagleSpringBoardEffectIdentity.supportsRenderer(
                     ProcessInfo.processInfo.operatingSystemVersion,
                     surface: selectedTarget == .island ? .island : .dock,
                     modelIdentifier: islandCompatibility.modelIdentifier
                 )
+                // lara carries its own sealed renderer, admitted on iOS releases
+                // the static table has no DarkSword entry for (e.g. iOS 27). Only
+                // once lara has finished Prepare (so DarkSword is untouched) and
+                // only for the Island surface, the one verified on-device so far.
+                || (mgr.preparedSpringBoardAuraAccess != nil && selectedTarget == .island)
             },
             accessIsReady: { mgr.dsready },
             operationInProgress: { isApplying },
@@ -1548,6 +1556,7 @@ struct AuraStudioView: View {
             islandUnavailableMessage: { islandHardwareUnavailableMessage },
             debuggerAttached: { isdebugged() },
             accessReady: { mgr.dsready },
+            laraAuraReady: { mgr.preparedSpringBoardAuraAccess != nil },
             readSelectedTarget: { selectedTarget },
             flagForTarget: { flag(for: $0) },
             allowsMode: { policyAllows($0, for: $1) },
