@@ -56,6 +56,12 @@ struct EagleAuraStudioSessionAdmission<Session> {
 
         let targetPID = readPID(process)
         let currentPID = currentPID()
+        guard targetPID != EagleSpringBoardProcessIdentity.busyPID,
+              currentPID != EagleSpringBoardProcessIdentity.busyPID,
+              operationSpringBoardPID != EagleSpringBoardProcessIdentity.busyPID else {
+            failBefore("A native operation is still running. Please wait.")
+            return nil
+        }
         guard targetPID > 0,
               readIsolated(process) else {
             failBefore(

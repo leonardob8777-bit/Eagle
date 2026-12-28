@@ -27,6 +27,7 @@ extern int lk_test_init_result, lk_test_proof_result, lk_test_overwrite_result;
 extern int lk_test_inits, lk_test_proofs, lk_test_finis, lk_test_overwrites;
 extern int lk_test_begins, lk_test_ends, lk_test_reads, lk_test_writes;
 extern int lk_test_modes, lk_test_owners, lk_test_mode_result, lk_test_owner_result;
+extern int lk_test_pid_calls;
 extern mode_t lk_test_last_mode;
 extern uid_t lk_test_last_uid;
 extern gid_t lk_test_last_gid;
@@ -49,6 +50,7 @@ int lk_test_init_result, lk_test_proof_result, lk_test_overwrite_result;
 int lk_test_inits, lk_test_proofs, lk_test_finis, lk_test_overwrites;
 int lk_test_begins, lk_test_ends, lk_test_reads, lk_test_writes;
 int lk_test_modes, lk_test_owners, lk_test_mode_result, lk_test_owner_result;
+int lk_test_pid_calls;
 mode_t lk_test_last_mode;
 uid_t lk_test_last_uid;
 gid_t lk_test_last_gid;
@@ -63,6 +65,7 @@ void lk_test_reset(void) {
     lk_test_inits = lk_test_proofs = lk_test_finis = lk_test_overwrites = 0;
     lk_test_begins = lk_test_ends = lk_test_reads = lk_test_writes = 0;
     lk_test_modes = lk_test_owners = lk_test_mode_result = lk_test_owner_result = 0;
+    lk_test_pid_calls = 0;
     lk_test_last_mode = lk_test_last_uid = lk_test_last_gid = 0;
     lk_test_lease_allowed = lk_test_profile_applied = true;
     ready = vfs_ready = false; source_path[0] = 0;
@@ -83,6 +86,13 @@ int lk_selftest(void) { lk_test_proofs++; return lk_test_proof_result; }
 void lk_fini(void) { lk_test_finis++; ready = vfs_ready = false; }
 uint64_t lk_kbase_get(void) { return ready ? 0xfffffff007104000ULL : 0; }
 bool lk_access_ready(void) { return ready; }
+int lk_sb_pid(void) { lk_test_pid_calls++; return ready ? 77 : -1; }
+int lk_sb_open(void) { return ready ? 0 : -1; }
+int lk_sb_close(void) { return 0; }
+int lk_sb_apply_aura(int s, double x, double y, int shadow,
+                     int r, int g, int b, int mode, uint32_t flags) {
+    return ready ? (int)flags : -100;
+}
 bool lk_access_profile_ready(void) { return ready && lk_test_profile_applied; }
 uint64_t lk_access_slide(void) { return ready ? 0x100000 : 0; }
 uint64_t lk_access_proc(void) { return ready ? 0xfffffff010000000ULL : 0; }
@@ -188,6 +198,32 @@ nonisolated final class LKProfileUpdater: @unchecked Sendable {
                "failed final verification closes")
 
         reset(); start(engine)
+        expect(EagleLaraPrepareEngine.currentSpringBoardPID() == 77 && lk_test_pid_calls == 1,
+               "PID uses prepared lara session")
+        let held = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        let finished = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            EagleVFSOperationGate.withLock {
+                held.signal()
+                precondition(release.wait(timeout: .now() + 5) == .success)
+            }
+            finished.signal()
+        }
+        expect(held.wait(timeout: .now() + 5) == .success, "worker holds native gate")
+        expect(EagleLaraPrepareEngine.currentSpringBoardPID() == EagleSpringBoardProcessIdentity.busyPID &&
+               EagleLaraPrepareEngine.currentSpringBoardPID(waitUntilAvailable: true) == EagleSpringBoardProcessIdentity.busyPID &&
+               lk_test_pid_calls == 1,
+               "main-thread PID checks never wait or enter while another operation holds gate")
+        release.signal()
+        expect(finished.wait(timeout: .now() + 5) == .success, "worker releases native gate")
+        lk_test_lease_allowed = false
+        expect(EagleLaraPrepareEngine.currentSpringBoardPID() == EagleSpringBoardProcessIdentity.busyPID &&
+               lk_test_pid_calls == 1, "busy lease blocks PID without a native read")
+        lk_test_lease_allowed = true
+        expect(lk_test_begins == lk_test_ends + 1, "only rejected PID lease is not released")
+
+        reset(); start(engine)
         expect(engine.initializeVFS() == 0 && engine.verifyVFS(returnCode: 0), "VFS dispatch")
         expect(engine.openSandbox() == 0 && engine.verifySandbox(returnCode: 0), "sandbox dispatch")
         expect(engine.read64(address: 123) == 123 && lk_test_reads == 1, "kernel read dispatch")
@@ -288,6 +324,7 @@ def main():
             "xcrun", "swiftc", "-swift-version", "5", "-import-objc-header", str(folder / "mock.h"),
             "-I", str(ROOT / "EagleSources/LaraKRW"),
             *[str(CORE / source) for source in PROTOCOLS], str(ENGINE),
+            str(ROOT / "EagleSources/EagleCore/AuraStudio/EagleSpringBoardAuraAccess.swift"),
             str(folder / "harness.swift"), str(folder / "mock.o"), "-o", str(folder / "check"),
         ], check=True)
         subprocess.run([str(folder / "check")], check=True)

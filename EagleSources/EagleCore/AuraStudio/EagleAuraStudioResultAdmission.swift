@@ -44,8 +44,10 @@ struct EagleAuraStudioResultAdmission {
                 "step.native.late",
                 "op=\(operationID) module=\(stepEnglishName) result=\(result)"
             )
-            if springBoardPID != targetPID ||
-                liveSpringBoardPID != targetPID {
+            if (springBoardPID != EagleSpringBoardProcessIdentity.busyPID &&
+                springBoardPID != targetPID) ||
+                (liveSpringBoardPID != EagleSpringBoardProcessIdentity.busyPID &&
+                 liveSpringBoardPID != targetPID) {
                 writeActiveFlags(0)
                 writeActiveMode(0)
                 writeIslandMode(0)
@@ -59,6 +61,22 @@ struct EagleAuraStudioResultAdmission {
         cancelSoftProgress()
         cancelHardDeadline()
         endExclusive("Aura \(stepEnglishName) \(operationID)")
+
+        guard springBoardPID != EagleSpringBoardProcessIdentity.busyPID,
+              liveSpringBoardPID != EagleSpringBoardProcessIdentity.busyPID,
+              targetPID != EagleSpringBoardProcessIdentity.busyPID,
+              operationSpringBoardPID != EagleSpringBoardProcessIdentity.busyPID else {
+            writeRetained(readRetained() & ~stepFlag)
+            failAfter(
+                "SpringBoard identity could not be verified while a native operation was still running",
+                result,
+                localizedText(
+                    "Eagle could not finish checking this surface. Export the report, fully close Eagle, and reopen it before another test.",
+                    "Eagle no pudo terminar de comprobar esta superficie. Exporta el informe, cierra Eagle por completo y vuelve a abrirla antes de otra prueba."
+                )
+            )
+            return false
+        }
 
         if springBoardPID != targetPID ||
             liveSpringBoardPID != targetPID ||

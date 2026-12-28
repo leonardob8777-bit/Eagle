@@ -19,7 +19,6 @@ struct EagleAuraStudioReconciliation {
     let log: (String, String) -> Void
 
     func reconcilePersistedActiveState(currentPID providedPID: Int32? = nil) {
-        let currentPID = providedPID ?? lookupCurrentPID()
         let rawSavedFlags = decodeFlags(read(.flags)) & supportedFlags
         let savedFlags = rawSavedFlags & deviceSupportedFlags()
         if rawSavedFlags != savedFlags {
@@ -39,6 +38,12 @@ struct EagleAuraStudioReconciliation {
             write(.dockMode, 0)
             write(.dockGalleryStyle, 0)
             write(.springBoardPID, 0)
+            return
+        }
+
+        let currentPID = providedPID ?? lookupCurrentPID()
+        guard currentPID != EagleSpringBoardProcessIdentity.busyPID else {
+            log("state.identity-deferred", "native operation still running; saved state retained")
             return
         }
 

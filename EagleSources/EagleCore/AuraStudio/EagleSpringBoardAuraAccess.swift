@@ -1,5 +1,10 @@
 import Foundation
 
+/// A temporary reservation failure is not evidence of a SpringBoard restart.
+nonisolated enum EagleSpringBoardProcessIdentity {
+    static let busyPID: Int32 = -2
+}
+
 /// A prepared engine that can paint an Aura onto a live SpringBoard surface
 /// through its OWN kernel transport, without a DarkSword `RemoteCall`.
 ///

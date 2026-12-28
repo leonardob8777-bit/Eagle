@@ -18,6 +18,14 @@ nonisolated enum EagleVFSOperationGate {
         return try operation()
     }
 
+    /// UI identity checks must not wait behind a long native operation.
+    /// A nil result means that the body was not entered.
+    static func tryWithLock<T>(_ operation: () throws -> T) rethrows -> T? {
+        guard state.lock.try() else { return nil }
+        defer { state.lock.unlock() }
+        return try operation()
+    }
+
     static func withMutation<T>(_ operation: () throws -> T) rethrows -> T {
         try withLock {
             // Even a failed native attempt invalidates an in-progress export;

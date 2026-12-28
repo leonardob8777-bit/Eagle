@@ -50,7 +50,10 @@ struct EagleAuraStudioUnverifiedFailure {
         if readActiveFlags() == 0 {
             writeSpringBoardPID(0)
         } else {
-            writeSpringBoardPID(Int(currentSpringBoardPID()))
+            let pid = currentSpringBoardPID()
+            if pid != EagleSpringBoardProcessIdentity.busyPID {
+                writeSpringBoardPID(Int(pid))
+            }
         }
         quarantine(reason)
         writeSafetyBlocked(true)

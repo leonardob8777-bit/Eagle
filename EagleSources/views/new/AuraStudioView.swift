@@ -1135,6 +1135,21 @@ struct AuraStudioView: View {
         _ operation: AuraStudioOperation,
         flags: UInt32
     ) {
+        // Reject repeat taps before capture performs any native identity read.
+        guard !isApplying else {
+            notice = AuraStudioNotice(message: EagleLocalization.text(
+                en: "Aura Studio is still finishing the previous system update.",
+                es: "Aura Studio todavía está terminando la actualización anterior."
+            ))
+            return
+        }
+        guard !applySafetyBlocked, !mgr.rcSafetyLocked else {
+            notice = AuraStudioNotice(message: EagleLocalization.text(
+                en: "Aura Studio is safety locked after the previous unverified attempt. Export the report, fully close Eagle, and reopen it before testing again.",
+                es: "Aura Studio está bloqueado por seguridad después del intento anterior no verificado. Exporta el informe, cierra Eagle completamente y vuelve a abrirlo antes de probar otra vez."
+            ))
+            return
+        }
         // The visual objects live inside one SpringBoard process. Reconcile
         // again at the moment of the request (not only onAppear) so a respring
         // while this screen remains open cannot carry stale badges or modes
@@ -1164,6 +1179,14 @@ struct AuraStudioView: View {
         let requestedFlags = context.requestedFlags
         let requestedTarget = context.requestedTarget
         let display = context.display
+
+        guard operationSpringBoardPID != EagleSpringBoardProcessIdentity.busyPID else {
+            notice = AuraStudioNotice(message: EagleLocalization.text(
+                en: "Eagle is still finishing another operation. Wait, then try again.",
+                es: "Eagle todavía está terminando otra operación. Espera y vuelve a intentarlo."
+            ))
+            return
+        }
 
         guard let operationTarget = requestAdmission.admit(
             operation: operation,
@@ -1422,7 +1445,7 @@ struct AuraStudioView: View {
                     )
                     let elapsed = Date().timeIntervalSince(started)
                     let processError = process.lastError
-                    let springBoardPID = EagleAuraStudioAccess.currentSpringBoardPID()
+                    let springBoardPID = EagleAuraStudioAccess.currentSpringBoardPID(waitUntilAvailable: true)
                     AuraStudioDiagnostics.log(
                         "step.native.end",
                         "op=\(operationID) module=\(step.englishName) result=\(result) " +
@@ -1599,7 +1622,9 @@ struct AuraStudioView: View {
                     "activeIsland=mode:\(activeIslandModeRaw) rgb:\(activeIslandRed),\(activeIslandGreen),\(activeIslandBlue)",
                     "activeDock=mode:\(activeDockModeRaw) rgb:\(activeDockRed),\(activeDockGreen),\(activeDockBlue)",
                     "activeSpringBoardPID=\(activeSpringBoardPID)",
-                    "currentSpringBoardPID=\(EagleAuraStudioAccess.currentSpringBoardPID())",
+                    // Reporting must remain read-only even if the native call
+                    // is stalled and still owns the operation gate.
+                    "lastVerifiedSpringBoardPID=\(activeSpringBoardPID)",
                     "displayZoomed=\(displayGeometry.isDisplayZoomed)",
                     "displayFactor=\(String(format: "%.4f,%.4f", displayGeometry.xFactor, displayGeometry.yFactor))",
                     "--- filtered log ---",

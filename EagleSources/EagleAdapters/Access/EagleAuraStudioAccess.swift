@@ -84,13 +84,17 @@ struct EagleAuraStudioAccess {
 
     let manager: EagleAccessManager
 
-    nonisolated static func currentSpringBoardPID() -> Int32 {
+    nonisolated static func currentSpringBoardPID(waitUntilAvailable: Bool = false) -> Int32 {
         // DarkSword's find_process_pid reads the pid through DarkSword kernel
         // primitives that are inert under lara, so it returns -1 there and the
         // Aura session identity check (target > 0) fails. When lara's kernel is
         // up, read the pid through it; otherwise fall back to DarkSword's lookup.
-        let laraPID = lk_sb_pid()
-        if laraPID > 0 { return laraPID }
+        if lk_access_ready() {
+            // A failed/busy lara lookup must not enter a different engine.
+            return EagleLaraPrepareEngine.currentSpringBoardPID(
+                waitUntilAvailable: waitUntilAvailable
+            )
+        }
         return "SpringBoard".withCString { find_process_pid($0) }
     }
 
@@ -99,7 +103,12 @@ struct EagleAuraStudioAccess {
         // prepared engine supplies that path, hand back a lara-backed session at
         // once; otherwise build a fresh DarkSword RemoteCall exactly as before.
         if let aura = manager.preparedSpringBoardAuraAccess {
-            completion(Session(backend: .lara(aura, pid: Self.currentSpringBoardPID())), nil)
+            let pid = Self.currentSpringBoardPID()
+            guard pid != EagleSpringBoardProcessIdentity.busyPID else {
+                completion(nil, "A native operation is still running. Please wait.")
+                return
+            }
+            completion(Session(backend: .lara(aura, pid: pid)), nil)
             return
         }
         manager.prepareFreshRemoteCall(process: "SpringBoard", timeout: 20) { process, error in

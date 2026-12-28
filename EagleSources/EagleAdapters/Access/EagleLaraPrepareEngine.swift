@@ -424,6 +424,24 @@ nonisolated struct EagleLaraPrepareEngine: EaglePrepareEngine, EaglePrepareCompa
 /// mid-apply. Verified painting the Dynamic Island red on iPhone17,2/iOS 27.2.1
 /// (appliedFlags=0x1).
 extension EagleLaraPrepareEngine: EagleSpringBoardAuraAccess {
+    /// Serialize process reads with lara's other native operations. UI callers
+    /// fail immediately when busy; workers may wait without blocking the UI.
+    static func currentSpringBoardPID(waitUntilAvailable: Bool = false) -> Int32 {
+        guard eagle_rc_lease_begin_operation() else {
+            return EagleSpringBoardProcessIdentity.busyPID
+        }
+        defer { eagle_rc_lease_end_operation() }
+        let lookup = {
+            guard lk_access_ready() else { return Int32(-1) }
+            return lk_sb_pid()
+        }
+        if waitUntilAvailable && !Thread.isMainThread {
+            return EagleVFSOperationGate.withLock(lookup)
+        }
+        return EagleVFSOperationGate.tryWithLock(lookup)
+            ?? EagleSpringBoardProcessIdentity.busyPID
+    }
+
     func applySpringBoardAura(
         surface: Int32,
         x: Double,
