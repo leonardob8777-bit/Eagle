@@ -107,9 +107,12 @@ struct BatteryAuraView: View {
         get { BatteryAuraStyle(rawValue: selectedStyleRaw) ?? .neon }
         nonmutating set { selectedStyleRaw = newValue.rawValue }
     }
-    private var supportedOS: Bool { [17, 18].contains(ProcessInfo.processInfo.operatingSystemVersion.majorVersion) }
+    // lara carries its own sealed battery renderer, so a prepared lara engine can
+    // apply where the DarkSword OS table (iOS 17/18 only) and dsready do not.
+    private var laraReady: Bool { mgr.preparedSpringBoardAuraAccess != nil }
+    private var supportedOS: Bool { [17, 18].contains(ProcessInfo.processInfo.operatingSystemVersion.majorVersion) || laraReady }
     private var locked: Bool { safetyBlocked || mgr.rcSafetyLocked }
-    private var disabled: Bool { isApplying || locked || !supportedOS || !mgr.dsready }
+    private var disabled: Bool { isApplying || locked || !supportedOS || !(mgr.dsready || laraReady) }
     private var intensity: Double { EagleAuraShadowIntensity.unit(shadowIntensity) }
     private func channel(_ value: Double) -> Double { value.isFinite ? min(1, max(0, value)) : 0 }
 
@@ -146,8 +149,8 @@ struct BatteryAuraView: View {
             else { content.eagleScreenBackdrop().navigationTitle("Battery").navigationBarTitleDisplayMode(.inline) }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !embedded || mgr.dsready {
-                EagleApplyBar(ready: mgr.dsready) { applyButton; restoreButton }
+            if !embedded || mgr.dsready || laraReady {
+                EagleApplyBar(ready: mgr.dsready || laraReady) { applyButton; restoreButton }
             }
         }
         .eagleNotice(item: $notice, title: EagleLocalization.text(en: "Battery", es: "Batería")) { $0.message }
@@ -269,8 +272,12 @@ struct BatteryAuraView: View {
     }
     private func apply(style: Int) {
         guard !isApplying else { return }
-        guard supportedOS, mgr.dsready, !locked, !isdebugged() else {
+        guard supportedOS, (mgr.dsready || laraReady), !locked, !isdebugged() else {
             notice = BatteryAuraNotice(message: EagleLocalization.text(en: "Prepare access on a supported iOS 17 or 18 device before applying. A safety-locked session must be reopened.", es: "Prepara el acceso en un dispositivo con iOS 17 o 18 antes de aplicar. Una sesión bloqueada debe abrirse de nuevo."))
+            return
+        }
+        if let aura = mgr.preparedSpringBoardAuraAccess {
+            applyViaLara(aura, style: style)
             return
         }
         guard BatteryAuraApplyGate.begin() else { return }
@@ -344,6 +351,62 @@ struct BatteryAuraView: View {
                             ? EagleLocalization.text(en: "Numbers only was verified. iOS keeps the percentage's native text color on this battery view.", es: "Se verificó Solo números. iOS conserva el color nativo del porcentaje en esta vista de batería.")
                             : EagleLocalization.text(en: "Battery appearance was applied and read back on the SpringBoard view. Return to Home to check it.", es: "Se aplicó y se comprobó el aspecto de la batería de SpringBoard. Vuelve a Inicio para verlo."))
                     }
+                }
+            }
+        }
+    }
+
+    // lara path: paint through the prepared engine's sealed battery door. No
+    // DarkSword RemoteCall session — the door carries lara's own VFS/kernel gate.
+    // The native result follows the SAME contract, so it feeds the same handler.
+    private func applyViaLara(_ aura: any EagleSpringBoardAuraAccess, style: Int) {
+        guard BatteryAuraApplyGate.begin() else { return }
+        isApplying = true
+        let redValue = Int32((channel(red) * 255).rounded())
+        let greenValue = Int32((channel(green) * 255).rounded())
+        let blueValue = Int32((channel(blue) * 255).rounded())
+        let shadowValue = EagleAuraShadowIntensity.percent(shadowIntensity)
+        BatteryAuraDiagnostics.log("request", "style=\(style) shadow=\(shadowValue) engine=lara")
+        let targetPID = EagleAuraStudioAccess.currentSpringBoardPID()
+        guard targetPID > 0, targetPID != EagleSpringBoardProcessIdentity.busyPID else {
+            self.reconcileVerifiedProfile()
+            self.finish(EagleLocalization.text(en: "A fresh SpringBoard battery session could not be verified.", es: "No se pudo verificar una sesión nueva de batería de SpringBoard."))
+            return
+        }
+        let box = EagleSpringBoardAuraAccessBox(aura)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = box.value.applyBattery(shadowPercent: shadowValue, red: redValue, green: greenValue, blue: blueValue, style: Int32(style))
+            DispatchQueue.main.async {
+                let currentPID = EagleAuraStudioAccess.currentSpringBoardPID()
+                let uncertain = BatteryAuraNativeResult.needsQuarantine(result: result, expectedPID: targetPID, currentPID: currentPID, healthy: true, timedOut: false)
+                BatteryAuraDiagnostics.log("result", "style=\(style) result=\(result) target=\(targetPID) current=\(currentPID) engine=lara uncertain=\(uncertain)")
+                if uncertain || (result >= 0 && !BatteryAuraNativeResult.isVerified(result, restoring: style == 0)) {
+                    self.lastVerified = false
+                    self.finish(EagleLocalization.text(en: "Battery appearance could not be verified.", es: "No se pudo verificar el aspecto de la batería."))
+                    return
+                }
+                guard BatteryAuraNativeResult.isVerified(result, restoring: style == 0) else {
+                    self.finish(self.message(for: result)); return
+                }
+                let count = BatteryAuraNativeResult.count(result)
+                if style == 0 {
+                    if result & BatteryAuraNativeResult.moreSaved != 0 {
+                        self.lastVerified = false
+                        self.finish(EagleLocalization.text(en: "The checked battery view was restored. Other saved views remain; tap Restore again.", es: "Se restauró la vista de batería comprobada. Quedan otras vistas guardadas; pulsa Restaurar de nuevo."))
+                    } else {
+                        self.activeStyleRaw = 0; self.lastVerified = false; self.activeSpringBoardPID = 0
+                        self.finish(BatteryAuraRestoreFeedback.message(for: count, localizedText: { EagleLocalization.text(en: $0, es: $1) }) ?? EagleLocalization.text(en: "No saved Battery appearance was found on the exposed SpringBoard views.", es: "No se encontró un aspecto de batería guardado en las vistas expuestas de SpringBoard."))
+                    }
+                } else {
+                    self.activeStyleRaw = style; self.activeRed = Int(redValue); self.activeGreen = Int(greenValue); self.activeBlue = Int(blueValue)
+                    self.activeShadow = Double(shadowValue) / 100; self.lastVerified = true
+                    self.activeSpringBoardPID = Int(targetPID)
+                    if style == BatteryAuraStyle.numbers.rawValue {
+                        self.usesNativeText = result & BatteryAuraNativeResult.nativeText != 0
+                    }
+                    self.finish(self.usesNativeText && style == BatteryAuraStyle.numbers.rawValue
+                        ? EagleLocalization.text(en: "Numbers only was verified. iOS keeps the percentage's native text color on this battery view.", es: "Se verificó Solo números. iOS conserva el color nativo del porcentaje en esta vista de batería.")
+                        : EagleLocalization.text(en: "Battery appearance was applied and read back on the SpringBoard view. Return to Home to check it.", es: "Se aplicó y se comprobó el aspecto de la batería de SpringBoard. Vuelve a Inicio para verlo."))
                 }
             }
         }

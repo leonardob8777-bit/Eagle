@@ -29,4 +29,108 @@ nonisolated protocol EagleSpringBoardAuraAccess {
         mode: Int32,
         flags: UInt32
     ) -> Int32
+
+    /// Dock Gallery through the prepared engine: configures position + dock glow
+    /// intensity + (optional) custom frame directory, then paints — the same
+    /// sealed renderer the DarkSword Dock executor drives. `framePath`/`frameHashes`
+    /// nil means a solid style (no frames). Same return contract as
+    /// `applySpringBoardAura` (bitmask on success; -29 if the frame identity was
+    /// rejected; -100 if the engine has no open SpringBoard session).
+    func applyDockGallery(
+        x: Double,
+        y: Double,
+        dockIntensityPercent: Int32,
+        framePath: String?,
+        frameCount: Int32,
+        frameDuration: Double,
+        frameHashes: String?,
+        red: Int32,
+        green: Int32,
+        blue: Int32,
+        mode: Int32,
+        flags: UInt32
+    ) -> Int32
+
+    /// Island Gallery through the prepared engine: position + (optional) Live
+    /// frame directory + shadow intensity, then paints. Same return contract.
+    func applyIslandGallery(
+        x: Double,
+        y: Double,
+        shadowPercent: Int32,
+        framePath: String?,
+        frameHashes: String?,
+        red: Int32,
+        green: Int32,
+        blue: Int32,
+        mode: Int32,
+        flags: UInt32
+    ) -> Int32
+
+    /// Battery color through the prepared engine: shadow intensity on surface 2 +
+    /// the sealed battery renderer, matching the DarkSword BatteryAuraView apply.
+    /// Same return contract as `applySpringBoardAura`.
+    func applyBattery(
+        shadowPercent: Int32,
+        red: Int32,
+        green: Int32,
+        blue: Int32,
+        style: Int32
+    ) -> Int32
+
+    /// Home-screen icon neon through the prepared engine. `shadowPercent` nil
+    /// means no shadow (the DarkSword HomeIconNeonView contract). Same return.
+    func applyIconNeon(
+        style: Int32,
+        palette: Int32,
+        intensity: Int32,
+        red: Int32,
+        green: Int32,
+        blue: Int32,
+        shadowPercent: Int32?
+    ) -> Int32
+
+    /// Icon label (text) color through the prepared engine. Same return contract.
+    func applyLabelColor(
+        red: Int32,
+        green: Int32,
+        blue: Int32,
+        enabled: Bool
+    ) -> Int32
+}
+
+/// Carries a prepared engine across a background dispatch. The existential is
+/// not Sendable (the protocol is plain `nonisolated`), exactly like the
+/// DarkSword `RemoteCall` the gallery executors box the same way.
+final class EagleSpringBoardAuraAccessBox: @unchecked Sendable {
+    let value: any EagleSpringBoardAuraAccess
+    init(_ value: any EagleSpringBoardAuraAccess) { self.value = value }
+}
+
+extension EagleSpringBoardAuraAccess {
+    // Engines that do not carry a sealed gallery renderer report "no session"
+    // rather than silently no-op, so a caller never mistakes them for success.
+    func applyDockGallery(
+        x: Double, y: Double, dockIntensityPercent: Int32,
+        framePath: String?, frameCount: Int32, frameDuration: Double, frameHashes: String?,
+        red: Int32, green: Int32, blue: Int32, mode: Int32, flags: UInt32
+    ) -> Int32 { -100 }
+
+    func applyIslandGallery(
+        x: Double, y: Double, shadowPercent: Int32,
+        framePath: String?, frameHashes: String?,
+        red: Int32, green: Int32, blue: Int32, mode: Int32, flags: UInt32
+    ) -> Int32 { -100 }
+
+    func applyBattery(
+        shadowPercent: Int32, red: Int32, green: Int32, blue: Int32, style: Int32
+    ) -> Int32 { -100 }
+
+    func applyIconNeon(
+        style: Int32, palette: Int32, intensity: Int32,
+        red: Int32, green: Int32, blue: Int32, shadowPercent: Int32?
+    ) -> Int32 { -100 }
+
+    func applyLabelColor(
+        red: Int32, green: Int32, blue: Int32, enabled: Bool
+    ) -> Int32 { -100 }
 }

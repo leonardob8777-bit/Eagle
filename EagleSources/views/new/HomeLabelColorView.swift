@@ -130,8 +130,11 @@ struct HomeLabelColorView: View {
         EagleFeaturePolicy.allows(.homeLabelColor, channel: releaseChannel)
     }
 
+    // lara carries its own sealed label-color renderer + door, so a prepared lara
+    // engine can apply where the DarkSword support table and dsready do not.
+    private var laraReady: Bool { mgr.preparedSpringBoardAuraAccess != nil }
     private var supportedDevice: Bool {
-        eagleSupportAssessment().allowsPrepare
+        eagleSupportAssessment().allowsPrepare || laraReady
     }
 
     private var hasRecordedEffect: Bool {
@@ -349,7 +352,7 @@ struct HomeLabelColorView: View {
         }
         .buttonStyle(EagleApplyButtonStyle(busy: isApplying))
         .disabled(
-            isApplying || !mgr.dsready || mgr.rcSafetyLocked ||
+            isApplying || !(mgr.dsready || laraReady) || mgr.rcSafetyLocked ||
             !supportedDevice || !policyAllowsApply
         )
     }
@@ -362,7 +365,7 @@ struct HomeLabelColorView: View {
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(EagleSecondaryButtonStyle())
-        .disabled(isApplying || !mgr.dsready || mgr.rcSafetyLocked)
+        .disabled(isApplying || !(mgr.dsready || laraReady) || mgr.rcSafetyLocked)
     }
 
     private func store(_ color: Color) {
@@ -435,11 +438,17 @@ struct HomeLabelColorView: View {
             ))
             return
         }
-        guard mgr.dsready, !mgr.rcSafetyLocked else {
+        guard (mgr.dsready || laraReady), !mgr.rcSafetyLocked else {
             finishBeforeCall(EagleLocalization.text(
                 en: "Prepare Eagle access first, or fully reopen Eagle if the safety lock is active.",
                 es: "Prepara primero el acceso de Eagle o vuelve a abrir la app si el bloqueo de seguridad está activo."
             ))
+            return
+        }
+
+        if let aura = mgr.preparedSpringBoardAuraAccess {
+            applyLabelColorViaLara(aura, enabled: enabled,
+                                   red: operationRGB.red, green: operationRGB.green, blue: operationRGB.blue)
             return
         }
 
@@ -572,6 +581,69 @@ struct HomeLabelColorView: View {
                             message: message(for: result, restoring: !enabled)
                         )
                     }
+                }
+            }
+        }
+    }
+
+    // lara path: paint the label color through the prepared engine's sealed door.
+    // No DarkSword RemoteCall session/watchdog — the door carries lara's own gate.
+    // Same native result contract, so the same persistence/messages apply.
+    private func applyLabelColorViaLara(
+        _ aura: any EagleSpringBoardAuraAccess,
+        enabled: Bool, red: Int32, green: Int32, blue: Int32
+    ) {
+        isApplying = true
+        operationStage = enabled
+            ? EagleLocalization.text(en: "Applying and verifying the text color…", es: "Aplicando y verificando el color del texto…")
+            : EagleLocalization.text(en: "Restoring the automatic system color…", es: "Restaurando el color automático del sistema…")
+        let targetPID = EagleAuraStudioAccess.currentSpringBoardPID()
+        guard targetPID > 0, targetPID != EagleSpringBoardProcessIdentity.busyPID else {
+            HomeLabelColorApplyGate.end(); isApplying = false
+            notice = HomeLabelColorNotice(message: EagleLocalization.text(
+                en: "SpringBoard was unavailable through the prepared engine. Nothing was changed.",
+                es: "SpringBoard no estaba disponible por el motor preparado. No se cambió nada."
+            ))
+            return
+        }
+        let box = EagleSpringBoardAuraAccessBox(aura)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = box.value.applyLabelColor(red: red, green: green, blue: blue, enabled: enabled)
+            let pidAfter = EagleAuraStudioAccess.currentSpringBoardPID()
+            DispatchQueue.main.async {
+                HomeLabelColorApplyGate.end()
+                isApplying = false
+                lastResult = result
+                HomeLabelColorDiagnostics.log(
+                    "native.end",
+                    "result=\(result) target=\(targetPID) current=\(pidAfter) engine=lara"
+                )
+                guard pidAfter == targetPID, result != -7, result != -12 else {
+                    cleanupRequired = true
+                    notice = HomeLabelColorNotice(message: EagleLocalization.text(
+                        en: "The protected result could not be verified. Fully close Eagle, reopen it, return to the same page, and use Restore.",
+                        es: "No se pudo verificar el resultado protegido. Cierra Eagle, vuelve a abrirla, regresa a la misma página y usa Restaurar."
+                    ))
+                    return
+                }
+                if enabled, result > 0 {
+                    activePageCount = min(32, max(activePageCount, 0) + 1)
+                    activeSpringBoardPID = Int(targetPID)
+                    cleanupRequired = false
+                    notice = HomeLabelColorNotice(message: EagleLocalization.text(
+                        en: "Applied and verified the selected color on \(result) app name\(result == 1 ? "" : "s") on this page. Dock, folders, App Library, Island, and Prepare were not changed.",
+                        es: "Se aplicó y verificó el color elegido en \(result) nombre\(result == 1 ? "" : "s") de apps de esta página. Dock, carpetas, Biblioteca, Isla y Preparar no cambiaron."
+                    ), succeeded: true)
+                } else if !enabled, result > 0 {
+                    activePageCount = max(0, activePageCount - 1)
+                    if activePageCount == 0 { activeSpringBoardPID = 0 }
+                    cleanupRequired = false
+                    notice = HomeLabelColorNotice(message: EagleLocalization.text(
+                        en: "Restored the automatic system color for \(result) app name\(result == 1 ? "" : "s") on this page.",
+                        es: "Se restauró el color automático del sistema en \(result) nombre\(result == 1 ? "" : "s") de apps de esta página."
+                    ), succeeded: true)
+                } else {
+                    notice = HomeLabelColorNotice(message: message(for: result, restoring: !enabled))
                 }
             }
         }

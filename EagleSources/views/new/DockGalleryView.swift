@@ -312,7 +312,7 @@ struct DockGalleryView: View {
             .buttonStyle(EagleApplyButtonStyle(fill: active ? .red : EagleVisualTheme.actionFill,
                                                text: active ? .white : EagleVisualTheme.actionText,
                                                busy: isApplying))
-            .disabled(isApplying || !manager.dsready || !systemEffectsSupported)
+            .disabled(isApplying || (!manager.dsready && !laraReady) || !systemEffectsSupported)
         }
         .padding(14)
         .background(
@@ -569,7 +569,7 @@ struct DockGalleryView: View {
         let downloading = remoteGallery.downloadingID == theme.id
         return HStack(spacing: 10) {
             Button {
-                if !manager.dsready {
+                if !manager.dsready && !laraReady {
                     showAccessSetup = true
                 } else {
                     applyRemote(theme)
@@ -581,7 +581,7 @@ struct DockGalleryView: View {
                     }
                     Text(!systemEffectsSupported
                         ? previewOnlyTitle
-                        : (!manager.dsready
+                        : (!(manager.dsready || laraReady)
                             ? EagleLocalization.text(en: "Prepare to apply", es: "Preparar para aplicar")
                             : (active
                                 ? EagleLocalization.text(en: "Reapply \(theme.localizedTitle)", es: "Reaplicar \(theme.localizedTitle)")
@@ -593,7 +593,7 @@ struct DockGalleryView: View {
             }
             .buttonStyle(EagleApplyButtonStyle(busy: downloading || isApplying))
 
-            if active && manager.dsready {
+            if active && (manager.dsready || laraReady) {
                 Button(role: .destructive) {
                     restore()
                 } label: {
@@ -851,12 +851,17 @@ struct DockGalleryView: View {
         return EagleLocalization.text(en: "Preview only on this iOS", es: "Solo vista previa en este iOS")
     }
 
+    /// lara carries its own sealed renderer + gallery doors, so a prepared lara
+    /// engine can apply even where the static DarkSword table (and dsready) do not.
+    private var laraReady: Bool {
+        manager.preparedSpringBoardAuraAccess != nil
+    }
     private var systemEffectsSupported: Bool {
         EagleSpringBoardEffectIdentity.supportsRenderer(
             ProcessInfo.processInfo.operatingSystemVersion,
             surface: .dock,
             modelIdentifier: devicemachine()
-        )
+        ) || laraReady
     }
 
     private var currentIndex: Int {

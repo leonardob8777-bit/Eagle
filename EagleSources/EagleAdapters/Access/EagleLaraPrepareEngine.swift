@@ -462,4 +462,112 @@ extension EagleLaraPrepareEngine: EagleSpringBoardAuraAccess {
             )
         }
     }
+
+    func applyDockGallery(
+        x: Double,
+        y: Double,
+        dockIntensityPercent: Int32,
+        framePath: String?,
+        frameCount: Int32,
+        frameDuration: Double,
+        frameHashes: String?,
+        red: Int32,
+        green: Int32,
+        blue: Int32,
+        mode: Int32,
+        flags: UInt32
+    ) -> Int32 {
+        EagleLaraNativeOperation.withSession(unavailable: -100) {
+            let opened = lk_sb_open()
+            guard opened == 0 else { return opened }
+            defer { lk_sb_close() }
+            func paint(_ p: UnsafePointer<CChar>?, _ h: UnsafePointer<CChar>?) -> Int32 {
+                lk_sb_apply_dock_gallery(
+                    x, y, dockIntensityPercent, p, frameCount, frameDuration, h,
+                    red, green, blue, mode, flags
+                )
+            }
+            if let framePath, let frameHashes {
+                return framePath.withCString { p in frameHashes.withCString { h in paint(p, h) } }
+            }
+            return paint(nil, nil)
+        }
+    }
+
+    func applyIslandGallery(
+        x: Double,
+        y: Double,
+        shadowPercent: Int32,
+        framePath: String?,
+        frameHashes: String?,
+        red: Int32,
+        green: Int32,
+        blue: Int32,
+        mode: Int32,
+        flags: UInt32
+    ) -> Int32 {
+        EagleLaraNativeOperation.withSession(unavailable: -100) {
+            let opened = lk_sb_open()
+            guard opened == 0 else { return opened }
+            defer { lk_sb_close() }
+            func paint(_ p: UnsafePointer<CChar>?, _ h: UnsafePointer<CChar>?) -> Int32 {
+                lk_sb_apply_island_gallery(
+                    x, y, shadowPercent, p, h, red, green, blue, mode, flags
+                )
+            }
+            if let framePath, let frameHashes {
+                return framePath.withCString { p in frameHashes.withCString { h in paint(p, h) } }
+            }
+            return paint(nil, nil)
+        }
+    }
+
+    func applyBattery(
+        shadowPercent: Int32,
+        red: Int32,
+        green: Int32,
+        blue: Int32,
+        style: Int32
+    ) -> Int32 {
+        EagleLaraNativeOperation.withSession(unavailable: -100) {
+            let opened = lk_sb_open()
+            guard opened == 0 else { return opened }
+            defer { lk_sb_close() }
+            return lk_sb_apply_battery(shadowPercent, red, green, blue, style)
+        }
+    }
+
+    func applyIconNeon(
+        style: Int32,
+        palette: Int32,
+        intensity: Int32,
+        red: Int32,
+        green: Int32,
+        blue: Int32,
+        shadowPercent: Int32?
+    ) -> Int32 {
+        EagleLaraNativeOperation.withSession(unavailable: -100) {
+            let opened = lk_sb_open()
+            guard opened == 0 else { return opened }
+            defer { lk_sb_close() }
+            // nil => sin sombra: la puerta trata shadowPercent < 0 como "sin sombra".
+            return lk_sb_apply_icon_neon(
+                style, palette, intensity, red, green, blue, shadowPercent ?? -1
+            )
+        }
+    }
+
+    func applyLabelColor(
+        red: Int32,
+        green: Int32,
+        blue: Int32,
+        enabled: Bool
+    ) -> Int32 {
+        EagleLaraNativeOperation.withSession(unavailable: -100) {
+            let opened = lk_sb_open()
+            guard opened == 0 else { return opened }
+            defer { lk_sb_close() }
+            return lk_sb_apply_label_color(red, green, blue, enabled ? 1 : 0)
+        }
+    }
 }

@@ -131,12 +131,17 @@ struct IslandGalleryView: View {
         return EagleLocalization.text(en: "Preview only on this iOS", es: "Solo vista previa en este iOS")
     }
 
+    /// lara carries its own sealed renderer + gallery doors, so a prepared lara
+    /// engine can apply even where the static DarkSword table (and dsready) do not.
+    private var laraReady: Bool {
+        manager.preparedSpringBoardAuraAccess != nil
+    }
     private var systemEffectsSupported: Bool {
         EagleSpringBoardEffectIdentity.supportsRenderer(
             ProcessInfo.processInfo.operatingSystemVersion,
             surface: .island,
             modelIdentifier: EagleDynamicIslandCompatibility.current.modelIdentifier
-        )
+        ) || laraReady
     }
     private func isActive(_ item: IslandGalleryArtwork) -> Bool {
         hasVerifiedIslandSession && (activeFlagsRaw & 1) != 0 &&
@@ -411,14 +416,14 @@ struct IslandGalleryView: View {
         if opened, let item = selected {
             HStack(spacing: 10) {
                 Button {
-                    if !manager.dsready { showAccess = true }
+                    if !manager.dsready && !laraReady { showAccess = true }
                     else { apply(item) }
                 } label: {
                     HStack(spacing: 8) {
                         if applying { EagleMarkSpinner(size: 18, color: EagleVisualTheme.actionText) }
                         Text(!systemEffectsSupported
                             ? previewOnlyTitle
-                            : (!manager.dsready
+                            : (!(manager.dsready || laraReady)
                                 ? EagleLocalization.text(en: "Prepare to apply", es: "Preparar para aplicar")
                                 : (isActive(item)
                                     ? EagleLocalization.text(en: "Reapply \(item.title)", es: "Reaplicar \(item.title)")
@@ -435,7 +440,7 @@ struct IslandGalleryView: View {
                 .disabled(!systemEffectsSupported)
                 .accessibilityIdentifier("island-apply")
 
-                if isActive(item) && manager.dsready {
+                if isActive(item) && (manager.dsready || laraReady) {
                     Button(role: .destructive) { restore() } label: {
                         Text(EagleLocalization.text(en: "Remove", es: "Quitar"))
                             .foregroundStyle(.red)

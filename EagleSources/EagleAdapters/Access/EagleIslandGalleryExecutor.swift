@@ -78,11 +78,11 @@ final class IslandGalleryExecutor {
             return failure(en: "Choose an Island photo or video.", es: "Elige una foto o un video para Island.")
         }
         let version = ProcessInfo.processInfo.operatingSystemVersion
-        guard EagleSpringBoardEffectIdentity.supportsRenderer(
+        guard (EagleSpringBoardEffectIdentity.supportsRenderer(
             version, surface: .island,
             modelIdentifier: EagleDynamicIslandCompatibility.current.modelIdentifier
-        ),
-              eagleSupportAssessment().allowsPrepare else {
+        ) && eagleSupportAssessment().allowsPrepare)
+              || manager.preparedSpringBoardAuraAccess != nil else {
             return failure(
                 en: "This iOS version or device has no admitted Island renderer. Nothing was changed.",
                 es: "Esta versión de iOS o dispositivo no tiene un motor Island admitido. No se cambió nada."
@@ -139,7 +139,8 @@ final class IslandGalleryExecutor {
             : GalleryPosition.saved("island")
         let compatibility = EagleDynamicIslandCompatibility.current
 
-        guard manager.dsready else {
+        let laraPrepared = manager.preparedSpringBoardAuraAccess != nil
+        guard manager.dsready || laraPrepared else {
             return failure(
                 en: "Prepare Eagle access before changing Dynamic Island.",
                 es: "Prepara el acceso de Eagle antes de cambiar Dynamic Island."
@@ -157,11 +158,10 @@ final class IslandGalleryExecutor {
                 es: "Detén la ejecución de Xcode y abre Eagle manualmente desde Inicio antes de aplicar un estilo."
             )
         }
-        guard EagleSpringBoardEffectIdentity.supportsRenderer(
+        guard (EagleSpringBoardEffectIdentity.supportsRenderer(
             version, surface: .island,
             modelIdentifier: compatibility.modelIdentifier
-        ),
-              eagleSupportAssessment().allowsPrepare else {
+        ) && eagleSupportAssessment().allowsPrepare) || laraPrepared else {
             return failure(
                 en: "This iOS version or device has no admitted Island renderer. Nothing was changed.",
                 es: "Esta versión de iOS o dispositivo no tiene un motor Island admitido. No se cambió nada."
@@ -210,9 +210,19 @@ final class IslandGalleryExecutor {
         }
 
         guard !Task.isCancelled, UIApplication.shared.applicationState == .active,
-              manager.dsready, !manager.rcSafetyLocked else {
+              manager.dsready || laraPrepared, !manager.rcSafetyLocked else {
             return failure(en: "The theme is ready. Return to Eagle and apply it again.",
                            es: "El tema está listo. Vuelve a Eagle y aplícalo de nuevo.")
+        }
+
+        // lara paints Island through its own sealed renderer (no DarkSword
+        // RemoteCall). Hand off with the frames already prepared above.
+        if let aura = manager.preparedSpringBoardAuraAccess {
+            return await applyIslandViaLara(
+                aura: aura, livePackage: livePackage, position: position,
+                style: style, liveTheme: liveTheme, customID: customID, custom: custom,
+                shadowIntensity: shadowIntensity, restoring: restoring
+            )
         }
 
         let operationID = String(UUID().uuidString.prefix(8))
@@ -426,6 +436,153 @@ final class IslandGalleryExecutor {
                 )
             )
         }
+        let title = customID == nil
+            ? (liveTheme.map { EagleLocalization.text(en: $0.title, es: $0.titleES) } ?? style.title)
+            : EagleLocalization.text(en: "Custom media", es: "Archivo propio")
+        if style == .singularityLive && UIAccessibility.isReduceMotionEnabled {
+            return IslandGalleryApplyResult(
+                succeeded: true,
+                message: EagleLocalization.text(
+                    en: "\(title) was applied as a still image because Reduce Motion is enabled.",
+                    es: "\(title) se aplicó como imagen fija porque Reducir movimiento está activado."
+                )
+            )
+        }
+        if style == .singularityLive {
+            return IslandGalleryApplyResult(succeeded: true, message: EagleLocalization.text(
+                en: "\(title) was applied with Live playback.",
+                es: "\(title) se aplicó con reproducción Live."
+            ))
+        }
+        return IslandGalleryApplyResult(
+            succeeded: true,
+            message: EagleLocalization.text(
+                en: "\(style.title) was applied and verified with its \(haloName(for: style)) halo.",
+                es: "\(style.title) se aplicó y verificó con su halo \(haloName(for: style))."
+            )
+        )
+    }
+
+    /// Island Gallery through the prepared lara engine. Same contract as the
+    /// DarkSword path minus the RemoteCall transport-health checks (lara has no
+    /// such session; it serializes inside the door through its lease + VFS gate),
+    /// and minus the iOS 16/26-only diagnostic branches, which do not apply on the
+    /// iOS releases lara runs on. Verification is the pid read back through lara
+    /// plus the same result-code contract.
+    private func applyIslandViaLara(
+        aura: any EagleSpringBoardAuraAccess,
+        livePackage: EagleIslandLiveFrameReceipt?,
+        position: GalleryPosition,
+        style: IslandGalleryStyle?,
+        liveTheme: IslandLiveTheme?,
+        customID: UUID?,
+        custom: EagleCustomMediaFramePackage?,
+        shadowIntensity: Double,
+        restoring: Bool
+    ) async -> IslandGalleryApplyResult {
+        let mode = Int32(style?.rawValue ?? 0)
+        let rgb = liveTheme?.rgb ?? style?.rgb ?? (red: 0, green: 0, blue: 0)
+        let requestedShadowIntensity = Int32(
+            (min(max(shadowIntensity.isFinite ? shadowIntensity : 0.72, 0), 1) * 100).rounded()
+        )
+        let framePath = livePackage?.directory.path
+        let frameHashes = livePackage?.digestString
+
+        let targetPID = EagleAuraStudioAccess.currentSpringBoardPID()
+        guard targetPID > 0, targetPID != EagleSpringBoardProcessIdentity.busyPID else {
+            return failure(
+                en: "SpringBoard was unavailable through the prepared engine. Nothing was changed.",
+                es: "SpringBoard no estaba disponible por el motor preparado. No se cambió nada."
+            )
+        }
+        let auraBox = EagleSpringBoardAuraAccessBox(aura)
+        let px = Double(position.x)
+        let py = Double(position.y)
+        let islandFlagValue = islandFlag
+        let result: Int32 = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                defer { withExtendedLifetime(custom) {} }
+                let r = auraBox.value.applyIslandGallery(
+                    x: px, y: py,
+                    shadowPercent: requestedShadowIntensity,
+                    framePath: framePath, frameHashes: frameHashes,
+                    red: rgb.red, green: rgb.green, blue: rgb.blue, mode: mode, flags: islandFlagValue
+                )
+                continuation.resume(returning: r)
+            }
+        }
+        let springBoardPID = EagleAuraStudioAccess.currentSpringBoardPID()
+        log("native.end", "action=\(restoring ? "restore" : "apply") engine=lara result=\(result) target=\(targetPID) current=\(springBoardPID)")
+
+        guard targetPID == springBoardPID else {
+            clearVerifiedIsland()
+            return failure(
+                en: "SpringBoard restarted during verification. The style was not reported as applied.",
+                es: "SpringBoard se reinició durante la verificación. El estilo no se marcó como aplicado.",
+                nativeResult: result
+            )
+        }
+        if result == -29 {
+            return failure(
+                en: "Island frame identity could not be configured. Nothing was changed.",
+                es: "No se pudo configurar la identidad de Island. No se cambió nada.",
+                nativeResult: result
+            )
+        }
+        if result == -12 {
+            return failure(
+                en: "The new Island could not be read back safely, so Eagle removed it and preserved the previous verified Island. You may retry without restarting.",
+                es: "No se pudo verificar la Island nueva, así que Eagle la eliminó y conservó la Island verificada anterior. Puedes reintentar sin reiniciar.",
+                nativeResult: result
+            )
+        }
+        if [-2, -17, -20].contains(result) {
+            return failure(
+                en: "SpringBoard did not expose the verified Island surface in its current state. Nothing was changed.",
+                es: "SpringBoard no expuso la superficie Island verificada en su estado actual. Nada cambió.",
+                nativeResult: result
+            )
+        }
+        guard result >= 0 else {
+            clearVerifiedIsland()
+            return failure(
+                en: "Native Apply returned unverified result \(result). Fully close and reopen Eagle before retrying.",
+                es: "Aplicar devolvió el resultado no verificado \(result). Cierra Eagle completamente y vuelve a abrirlo antes de reintentar.",
+                nativeResult: result
+            )
+        }
+        let flags = UInt32(bitPattern: result)
+        let verifiedResult = restoring ? result == 0 : flags & islandFlag == islandFlag
+        guard verifiedResult else {
+            clearVerifiedIsland()
+            return failure(
+                en: "SpringBoard returned without verifying Dynamic Island.",
+                es: "SpringBoard terminó sin verificar Dynamic Island.",
+                nativeResult: result
+            )
+        }
+        if restoring {
+            clearVerifiedIsland(springBoardPID: springBoardPID)
+            log("verified", "action=restore engine=lara result=\(result)")
+            return IslandGalleryApplyResult(
+                succeeded: true,
+                message: EagleLocalization.text(
+                    en: "The original Dynamic Island appearance was restored and verified.",
+                    es: "Se restauró y verificó la apariencia original de Dynamic Island."
+                )
+            )
+        }
+        guard let style else {
+            return failure(en: "No style was selected.", es: "No se seleccionó ningún estilo.", nativeResult: result)
+        }
+        persistVerified(
+            style: style,
+            springBoardPID: springBoardPID,
+            liveTheme: liveTheme,
+            customID: customID,
+            shadowIntensity: Double(requestedShadowIntensity) / 100.0
+        )
+        log("verified", "action=apply engine=lara result=\(result)")
         let title = customID == nil
             ? (liveTheme.map { EagleLocalization.text(en: $0.title, es: $0.titleES) } ?? style.title)
             : EagleLocalization.text(en: "Custom media", es: "Archivo propio")

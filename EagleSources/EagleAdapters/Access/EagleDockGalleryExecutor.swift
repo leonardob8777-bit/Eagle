@@ -54,10 +54,10 @@ final class DockGalleryExecutor {
             return failure(en: "Choose a Dock photo or video.", es: "Elige una foto o un video para el Dock.")
         }
         let version = ProcessInfo.processInfo.operatingSystemVersion
-        guard EagleSpringBoardEffectIdentity.supportsRenderer(
+        guard (EagleSpringBoardEffectIdentity.supportsRenderer(
             version, surface: .dock, modelIdentifier: devicemachine()
-        ),
-              eagleSupportAssessment().allowsPrepare else {
+        ) && eagleSupportAssessment().allowsPrepare)
+              || manager.preparedSpringBoardAuraAccess != nil else {
             return failure(
                 en: "This iOS version or device has no admitted Dock renderer. Nothing was changed.",
                 es: "Esta versión de iOS o dispositivo no tiene un motor del Dock admitido. No se cambió nada."
@@ -120,7 +120,8 @@ final class DockGalleryExecutor {
         let position = restoring
             ? EagleGalleryPosition(x: 0, y: 0)
             : EagleGalleryPosition.saved("dock")
-        guard manager.dsready else {
+        let laraPrepared = manager.preparedSpringBoardAuraAccess != nil
+        guard manager.dsready || laraPrepared else {
             return failure(
                 en: "Prepare Eagle access before changing the Dock.",
                 es: "Prepara el acceso de Eagle antes de cambiar el Dock."
@@ -138,10 +139,9 @@ final class DockGalleryExecutor {
                 es: "Abre Eagle manualmente desde Inicio antes de aplicar un tema del Dock."
             )
         }
-        guard EagleSpringBoardEffectIdentity.supportsRenderer(
+        guard (EagleSpringBoardEffectIdentity.supportsRenderer(
             version, surface: .dock, modelIdentifier: devicemachine()
-        ),
-              eagleSupportAssessment().allowsPrepare else {
+        ) && eagleSupportAssessment().allowsPrepare) || laraPrepared else {
             return failure(
                 en: "This iOS version or device has no admitted Dock renderer. Nothing was changed.",
                 es: "Esta versión de iOS o dispositivo no tiene un motor del Dock admitido. No se cambió nada."
@@ -174,6 +174,16 @@ final class DockGalleryExecutor {
         }
         guard !Task.isCancelled else {
             return failure(en: "The Dock action was canceled.", es: "Se canceló la acción del Dock.")
+        }
+        // lara paints the Dock through its own sealed renderer (no DarkSword
+        // RemoteCall). Hand off before the RemoteCall path and reuse the same
+        // result-code contract below in applyDockViaLara.
+        if let aura = manager.preparedSpringBoardAuraAccess {
+            return await applyDockViaLara(
+                aura: aura, frameReceipt: frameReceipt, position: position,
+                style: style, remote: remote, customID: customID, custom: custom,
+                intensity: intensity, restoring: restoring
+            )
         }
         let preparation: (RemoteCall?, String?) = await withCheckedContinuation { continuation in
             manager.prepareFreshRemoteCall(process: "SpringBoard", timeout: 20) { process, error in
@@ -394,6 +404,123 @@ final class DockGalleryExecutor {
                 )
             )
         }
+        let title = style?.title ?? remote?.localizedTitle ?? EagleLocalization.text(en: "Custom media", es: "Archivo propio")
+        return DockGalleryApplyResult(
+            succeeded: true,
+            message: EagleLocalization.text(
+                en: "\(title) was applied behind the Dock apps.",
+                es: "\(title) se aplicó detrás de las apps del Dock."
+            )
+        )
+    }
+
+    /// Dock Gallery through the prepared lara engine. lara serializes each apply
+    /// through its own native-operation lease and VFS gate (inside the door), so
+    /// there is no RemoteCall session to reserve and no transport-health field to
+    /// read; verification is the SpringBoard pid read back through lara plus the
+    /// same result-code contract the DarkSword path uses. The iOS 16/26-only
+    /// diagnostic branches do not apply on the iOS releases lara runs on.
+    private func applyDockViaLara(
+        aura: any EagleSpringBoardAuraAccess,
+        frameReceipt: EagleDockGalleryFrameReceipt?,
+        position: EagleGalleryPosition,
+        style: EagleDockGalleryBuiltInTheme?,
+        remote: EagleDockGalleryTheme?,
+        customID: UUID?,
+        custom: EagleCustomMediaFramePackage?,
+        intensity: Double,
+        restoring: Bool
+    ) async -> DockGalleryApplyResult {
+        let rgb = style?.rgb ?? remote?.rgb ?? (0, 0, 0)
+        let mode = Int32(remote == nil && custom == nil ? (style?.rawValue ?? 0) : 35)
+        let remoteFrameCount = Int32(frameReceipt?.frameCount ?? 0)
+        let remoteDuration = custom?.duration ?? remote?.duration ?? 0
+        let appliedIntensity = EagleStoredThemeValues.intensity(intensity)
+        let intensityPercent = Int32((appliedIntensity * 100).rounded())
+        let framePath = frameReceipt?.directory.path
+        let frameHashes = frameReceipt?.digestString
+
+        let targetPID = EagleAuraStudioAccess.currentSpringBoardPID()
+        guard targetPID > 0, targetPID != EagleSpringBoardProcessIdentity.busyPID else {
+            return failure(
+                en: "SpringBoard was unavailable through the prepared engine. Nothing was changed.",
+                es: "SpringBoard no estaba disponible por el motor preparado. No se cambió nada."
+            )
+        }
+        let auraBox = EagleSpringBoardAuraAccessBox(aura)
+        let px = Double(position.x)
+        let py = Double(position.y)
+        let dockFlagValue = dockFlag
+        let result: Int32 = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                // The package deletes its frame directory in deinit. Retain it
+                // until the door has finished reading every frame.
+                defer { withExtendedLifetime(custom) {} }
+                let r = auraBox.value.applyDockGallery(
+                    x: px, y: py,
+                    dockIntensityPercent: intensityPercent,
+                    framePath: framePath, frameCount: remoteFrameCount,
+                    frameDuration: remoteDuration, frameHashes: frameHashes,
+                    red: rgb.0, green: rgb.1, blue: rgb.2, mode: mode, flags: dockFlagValue
+                )
+                continuation.resume(returning: r)
+            }
+        }
+        let springBoardPID = EagleAuraStudioAccess.currentSpringBoardPID()
+        log("native.end", "action=\(restoring ? "restore" : "apply") engine=lara result=\(result) target=\(targetPID) current=\(springBoardPID)")
+
+        guard targetPID == springBoardPID else {
+            clearVerifiedDock()
+            return failure(
+                en: "SpringBoard restarted during verification. The theme was not marked as applied.",
+                es: "SpringBoard se reinició durante la verificación. El tema no se marcó como aplicado.",
+                nativeResult: result
+            )
+        }
+        if result == -29 {
+            return failure(
+                en: "Dock frame identity could not be configured. Nothing changed.",
+                es: "No se pudo configurar la identidad de los fotogramas del Dock. Nada cambió.",
+                nativeResult: result
+            )
+        }
+        guard result >= 0 else {
+            return failure(
+                en: "The Dock theme returned result \(result) and was not applied.",
+                es: "El tema del Dock devolvió el resultado \(result) y no se aplicó.",
+                nativeResult: result
+            )
+        }
+        let flags = UInt32(bitPattern: result)
+        let verifiedResult = restoring ? result == 0 : flags & dockFlag == dockFlag
+        guard verifiedResult else {
+            clearVerifiedDock()
+            return failure(
+                en: "SpringBoard returned without verifying the Dock surface.",
+                es: "SpringBoard terminó sin verificar la superficie del Dock.",
+                nativeResult: result
+            )
+        }
+        if restoring {
+            clearVerifiedDock(springBoardPID: springBoardPID)
+            log("verified", "action=restore engine=lara result=\(result)")
+            return DockGalleryApplyResult(
+                succeeded: true,
+                message: EagleLocalization.text(en: "The Dock artwork was removed.", es: "Se quitó el arte del Dock.")
+            )
+        }
+        guard style != nil || remote != nil || customID != nil else {
+            return failure(en: "No theme was selected.", es: "No se seleccionó ningún tema.", nativeResult: result)
+        }
+        if let style {
+            persistVerified(style, springBoardPID: springBoardPID)
+        } else if let remote {
+            persistVerified(remote, springBoardPID: springBoardPID)
+        } else if let customID {
+            persistVerified(customID: customID, springBoardPID: springBoardPID)
+        }
+        UserDefaults.standard.set(appliedIntensity, forKey: "eagle.dockGallery.appliedGlowIntensity")
+        log("verified", "action=apply engine=lara result=\(result)")
         let title = style?.title ?? remote?.localizedTitle ?? EagleLocalization.text(en: "Custom media", es: "Archivo propio")
         return DockGalleryApplyResult(
             succeeded: true,

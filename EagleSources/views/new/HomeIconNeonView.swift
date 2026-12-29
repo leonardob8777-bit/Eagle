@@ -225,8 +225,11 @@ struct HomeIconNeonView: View {
         EagleFeaturePolicy.allows(.homeIconNeon, channel: releaseChannel)
     }
 
+    // lara carries its own sealed icon-neon renderer + door, so a prepared lara
+    // engine can apply where the DarkSword support table and dsready do not.
+    private var laraReady: Bool { mgr.preparedSpringBoardAuraAccess != nil }
     private var supportedDevice: Bool {
-        eagleSupportAssessment().allowsPrepare
+        eagleSupportAssessment().allowsPrepare || laraReady
     }
 
     private var recordedPageCount: Int {
@@ -676,7 +679,7 @@ struct HomeIconNeonView: View {
         }
         .buttonStyle(EagleApplyButtonStyle(busy: isApplying))
         .disabled(
-            isApplying || !mgr.dsready || mgr.rcSafetyLocked ||
+            isApplying || !(mgr.dsready || laraReady) || mgr.rcSafetyLocked ||
             !supportedDevice || !policyAllowsApply
         )
     }
@@ -689,7 +692,7 @@ struct HomeIconNeonView: View {
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(EagleSecondaryButtonStyle(cornerRadius: 15))
-        .disabled(isApplying || !mgr.dsready || mgr.rcSafetyLocked)
+        .disabled(isApplying || !(mgr.dsready || laraReady) || mgr.rcSafetyLocked)
     }
 
     private var channelNote: Text {
@@ -830,11 +833,24 @@ struct HomeIconNeonView: View {
             ))
             return
         }
-        guard mgr.dsready, !mgr.rcSafetyLocked else {
+        guard (mgr.dsready || laraReady), !mgr.rcSafetyLocked else {
             finishBeforeCall(EagleLocalization.text(
                 en: "Prepare Eagle access first, or fully reopen Eagle if the safety lock is active.",
                 es: "Prepara primero el acceso de Eagle o vuelve a abrir la app si el bloqueo de seguridad está activo."
             ))
+            return
+        }
+
+        if let aura = mgr.preparedSpringBoardAuraAccess {
+            applyIconNeonViaLara(
+                aura, removing: removing,
+                styleRaw: Int32(operationStyle.rawValue),
+                paletteRawForCall: Int32(removing ? 0 : operationPalette.rawValue),
+                paletteRawForState: operationPalette.rawValue,
+                red: operationRGB.red, green: operationRGB.green, blue: operationRGB.blue,
+                shadowPercent: operationShadowPercent, intensity: intensity,
+                isOutline: operationStyle == .outline
+            )
             return
         }
 
@@ -993,6 +1009,102 @@ struct HomeIconNeonView: View {
                         if result == -9 { cleanupRequired = true }
                         notice = HomeIconNeonNotice(message: message(for: result, removing: false))
                     }
+                }
+            }
+        }
+    }
+
+    // lara path: paint the icon neon through the prepared engine's sealed door.
+    // No DarkSword RemoteCall session/watchdog — the door carries lara's own gate.
+    // Same native result contract, so the same persistence/messages apply.
+    private func applyIconNeonViaLara(
+        _ aura: any EagleSpringBoardAuraAccess,
+        removing: Bool,
+        styleRaw: Int32,
+        paletteRawForCall: Int32,
+        paletteRawForState: Int,
+        red: Int32, green: Int32, blue: Int32,
+        shadowPercent: Int32,
+        intensity: Int,
+        isOutline: Bool
+    ) {
+        isApplying = true
+        operationStage = removing
+            ? EagleLocalization.text(en: "Removing only tagged icon glows…", es: "Quitando solo brillos etiquetados…")
+            : isOutline
+                ? EagleLocalization.text(en: "Staging and verifying icon outlines…", es: "Preparando y verificando los contornos…")
+                : EagleLocalization.text(en: "Staging and verifying icon glows…", es: "Preparando y verificando los brillos…")
+        let targetPID = EagleAuraStudioAccess.currentSpringBoardPID()
+        guard targetPID > 0, targetPID != EagleSpringBoardProcessIdentity.busyPID else {
+            HomeIconNeonApplyGate.end(); isApplying = false
+            notice = HomeIconNeonNotice(message: EagleLocalization.text(
+                en: "SpringBoard was unavailable through the prepared engine. Nothing was changed.",
+                es: "SpringBoard no estaba disponible por el motor preparado. No se cambió nada."
+            ))
+            return
+        }
+        let box = EagleSpringBoardAuraAccessBox(aura)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = box.value.applyIconNeon(
+                style: styleRaw, palette: paletteRawForCall, intensity: Int32(intensity),
+                red: red, green: green, blue: blue,
+                shadowPercent: removing ? nil : shadowPercent
+            )
+            let pidAfter = EagleAuraStudioAccess.currentSpringBoardPID()
+            DispatchQueue.main.async {
+                HomeIconNeonApplyGate.end()
+                isApplying = false
+                lastResult = result
+                HomeIconNeonDiagnostics.log(
+                    "native.end",
+                    "result=\(result) target=\(targetPID) current=\(pidAfter) engine=lara"
+                )
+                guard pidAfter == targetPID, result != -7, result != -12 else {
+                    cleanupRequired = true
+                    notice = HomeIconNeonNotice(message: EagleLocalization.text(
+                        en: "The protected result could not be verified. No retry will start. Fully close Eagle, reopen it, return to the same page, and use Remove.",
+                        es: "No se pudo verificar el resultado protegido. No habrá reintento. Cierra Eagle, vuelve a abrirla, regresa a la misma página y usa Quitar."
+                    ))
+                    return
+                }
+                if removing {
+                    if result > 0 {
+                        activePageCount = max(0, recordedPageCount - 1)
+                        if activePageCount == 0 {
+                            activePaletteRaw = 0; activeIntensityRaw = 0
+                            activeShadowPercent = -1; activeSpringBoardPID = 0
+                        }
+                        notice = HomeIconNeonNotice(message: EagleLocalization.text(
+                            en: "Removed \(result) tagged icon glow\(result == 1 ? "" : "s") from the current page. \(activePageCount) other page\(activePageCount == 1 ? " remains" : "s remain") recorded. Dock and Island were not changed.",
+                            es: "Se quitaron \(result) brillo\(result == 1 ? "" : "s") etiquetado\(result == 1 ? "" : "s") de la página actual. Quedan \(activePageCount) página\(activePageCount == 1 ? "" : "s") registrada\(activePageCount == 1 ? "" : "s"). Dock e Isla no cambiaron."
+                        ), succeeded: true)
+                    } else if result == 0 {
+                        cleanupRequired = true
+                        notice = HomeIconNeonNotice(message: EagleLocalization.text(
+                            en: "No tagged glow was found on this page. Return to the exact Home page where you applied it, then try Remove again.",
+                            es: "No se encontró brillo etiquetado en esta página. Vuelve a la página exacta donde lo aplicaste e intenta Quitar otra vez."
+                        ))
+                    } else {
+                        notice = HomeIconNeonNotice(message: message(for: result, removing: true))
+                    }
+                    return
+                }
+                if result > 0 {
+                    let effectName = isOutline
+                        ? EagleLocalization.text(en: "neon outline", es: "contorno neón")
+                        : EagleLocalization.text(en: "diffuse glow", es: "resplandor difuminado")
+                    activePageCount = min(32, recordedPageCount + 1)
+                    activePaletteRaw = paletteRawForState
+                    activeIntensityRaw = intensity
+                    activeShadowPercent = Int(shadowPercent)
+                    activeSpringBoardPID = Int(targetPID)
+                    notice = HomeIconNeonNotice(message: EagleLocalization.text(
+                        en: "Applied and verified \(effectName) on \(result) app icon\(result == 1 ? "" : "s") on this Home page. \(activePageCount) page\(activePageCount == 1 ? " is" : "s are") now recorded. Dock, folders, App Library, Island, and Prepare were not changed.",
+                        es: "Se aplicó y verificó \(effectName) en \(result) icono\(result == 1 ? "" : "s") de esta página. Ahora hay \(activePageCount) página\(activePageCount == 1 ? "" : "s") registrada\(activePageCount == 1 ? "" : "s"). Dock, carpetas, Biblioteca, Isla y Preparar no cambiaron."
+                    ), succeeded: true)
+                } else {
+                    if result == -9 { cleanupRequired = true }
+                    notice = HomeIconNeonNotice(message: message(for: result, removing: false))
                 }
             }
         }

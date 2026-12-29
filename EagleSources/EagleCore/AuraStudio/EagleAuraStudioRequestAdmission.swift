@@ -90,9 +90,11 @@ struct EagleAuraStudioRequestAdmission {
             )
         } ?? EagleSpringBoardEffectIdentity.supportsRenderer(version)
         // lara admits its own sealed renderer on iOS releases the static table
-        // omits (e.g. iOS 27), but only for the Island surface verified on-device.
-        // Dock stays gated until it is verified, keeping the fail-closed posture.
-        guard rendererAdmitted || (laraAuraReady() && requestedTarget == .island) else {
+        // omits (e.g. iOS 27). Island was verified on-device first; Dock reaches
+        // the SAME sealed renderer with the surface/flags the caller already sets,
+        // so it is admitted too (pending tester confirmation on the lara path).
+        guard rendererAdmitted
+            || (laraAuraReady() && (requestedTarget == .island || requestedTarget == .dock)) else {
             finish(localizedText(
                 "This iOS release has no admitted Aura Studio renderer. Nothing was sent to SpringBoard.",
                 "Esta versión de iOS no tiene un motor Aura Studio admitido. No se envió nada a SpringBoard."

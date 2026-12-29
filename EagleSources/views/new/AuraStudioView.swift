@@ -291,10 +291,14 @@ struct AuraStudioView: View {
                     modelIdentifier: islandCompatibility.modelIdentifier
                 )
                 // lara carries its own sealed renderer, admitted on iOS releases
-                // the static table has no DarkSword entry for (e.g. iOS 27). Only
-                // once lara has finished Prepare (so DarkSword is untouched) and
-                // only for the Island surface, the one verified on-device so far.
-                || (mgr.preparedSpringBoardAuraAccess != nil && selectedTarget == .island)
+                // the static table has no DarkSword entry for (e.g. iOS 27), once
+                // lara has finished Prepare (so DarkSword is untouched). Island was
+                // verified on iPhone17,2/iOS 27.2.1; the Dock reaches the SAME sealed
+                // renderer (lk_sb_apply_aura) with the surface/flags the caller already
+                // sets — the same ones DarkSword uses to paint the Dock today — so it
+                // is admitted too (pending tester confirmation on the lara path).
+                || (mgr.preparedSpringBoardAuraAccess != nil
+                    && (selectedTarget == .island || selectedTarget == .dock))
             },
             accessIsReady: { mgr.dsready },
             operationInProgress: { isApplying },

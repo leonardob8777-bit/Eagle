@@ -39,6 +39,31 @@ int  lk_sb_close(void);    //  cierra y destruye la sesion
 int  lk_sb_apply_aura(int surface, double x, double y, int shadowPercent,
                       int red, int green, int blue, int mode, uint32_t flags);
 
+// Galerias (fotogramas propios detras del Dock / dentro de Island). Repiten la
+// secuencia nativa EXACTA de los ejecutores DarkSword, pero con la sesion lara
+// y el renderer sellado. framePath/frameHashes NULL => sin fotogramas (color
+// solido). Devuelven el mismo codigo que lk_sb_apply_aura (-100 sin sesion,
+// -29 si no se pudo fijar la identidad de los fotogramas).
+int  lk_sb_apply_dock_gallery(double x, double y, int dockIntensityPercent,
+                              const char *framePath, int frameCount,
+                              double frameDuration, const char *frameHashes,
+                              int red, int green, int blue, int mode, uint32_t flags);
+int  lk_sb_apply_island_gallery(double x, double y, int shadowPercent,
+                                const char *framePath, const char *frameHashes,
+                                int red, int green, int blue, int mode, uint32_t flags);
+
+// Bateria, neon de iconos y color de etiqueta por el renderer sellado de lara.
+// Repiten la secuencia nativa de los apply de las vistas DarkSword
+// (BatteryAuraView, HomeIconNeonView, HomeLabelColorView), pero con la sesion
+// lara. Mismo contrato: -100 sin sesion; negativos = rechazo del renderer; >=0 ok.
+// Bateria: shadowPercent 0-100 (superficie 2); style = estilo de glow.
+int  lk_sb_apply_battery(int shadowPercent, int red, int green, int blue, int style);
+// Neon de iconos: style/palette/intensity del neon; shadowPercent < 0 => sin sombra.
+int  lk_sb_apply_icon_neon(int style, int palette, int intensity,
+                           int red, int green, int blue, int shadowPercent);
+// Color del texto (etiqueta) de los iconos; enabled 0/1.
+int  lk_sb_apply_label_color(int red, int green, int blue, int enabled);
+
 // Superficie de Prepare: nombres propios y tipos propios, sin importar los
 // headers crudos de lara (ni su prefijo) al bridging header de Swift.
 typedef void (*lk_access_log_callback_t)(const char *message);

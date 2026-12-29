@@ -39,6 +39,16 @@ void ds_fini(void);
 int  lk_eagle_set_aura_studio(RemoteCall *proc, int red, int green, int blue, int mode, uint32_t flags);
 void lk_eagle_configure_gallery_position(int surface, double x, double y);
 void lk_eagle_configure_aura_shadow_intensity(int surface, int percent);
+bool lk_eagle_configure_remote_dock_gallery(const char *directory, int frameCount, double duration, const char *frameSHA256);
+bool lk_eagle_configure_island_live_gallery(const char *directory, const char *frameSHA256);
+void lk_eagle_set_dock_gallery_intensity(int intensity);
+void lk_eagle_set_island_gallery_shadow_intensity(int intensity);
+int  lk_eagle_set_battery_aura_direct(RemoteCall *proc, int red, int green, int blue, int style);
+int  lk_eagle_set_home_icon_neon(RemoteCall *proc, int style, int palette, int intensity,
+                                 int red, int green, int blue);
+int  lk_eagle_set_home_icon_neon_with_shadow(RemoteCall *proc, int style, int palette,
+                                             int shadowPercent, int red, int green, int blue);
+int  lk_eagle_set_home_label_color(RemoteCall *proc, int red, int green, int blue, int enabled);
 
 // Shim de la caja sellada. Los simbolos que chocan con DarkSword el prefijo los
 // reescribe a lk_* de forma transparente aqui (este archivo incluye el prefijo).
@@ -538,6 +548,108 @@ int lk_sb_apply_aura(int surface, double x, double y, int shadowPercent,
         lk_eagle_configure_aura_shadow_intensity(surface, 100);
         printf("[lk_sb] apply_aura surface=%d rgb=%d,%d,%d mode=%d flags=0x%x -> %d\n",
                surface, red, green, blue, mode, flags, r);
+        return r;
+    }
+}
+
+// Dock gallery: posicion (superficie 0) + intensidad del dock + (opcional)
+// carpeta de fotogramas + pintado. Calca EagleDockGalleryExecutor.run.
+int lk_sb_apply_dock_gallery(double x, double y, int dockIntensityPercent,
+                             const char *framePath, int frameCount,
+                             double frameDuration, const char *frameHashes,
+                             int red, int green, int blue, int mode, uint32_t flags) {
+    if (!g_lk_sb_session) return -100;      // sin sesion abierta
+    @autoreleasepool {
+        lk_eagle_configure_gallery_position(0, x, y);
+        lk_eagle_set_dock_gallery_intensity(dockIntensityPercent);
+        int r;
+        if (framePath && frameCount > 0) {
+            if (!lk_eagle_configure_remote_dock_gallery(framePath, frameCount,
+                                                        frameDuration, frameHashes)) {
+                r = -29;                    // identidad de fotogramas rechazada
+            } else {
+                r = lk_eagle_set_aura_studio(g_lk_sb_session, red, green, blue, mode, flags);
+            }
+        } else {
+            lk_eagle_configure_remote_dock_gallery(NULL, 0, 0, NULL);
+            r = lk_eagle_set_aura_studio(g_lk_sb_session, red, green, blue, mode, flags);
+        }
+        lk_eagle_configure_remote_dock_gallery(NULL, 0, 0, NULL);   // reset (defer del ejecutor)
+        lk_eagle_configure_gallery_position(0, 0, 0);               // reset (defer del ejecutor)
+        printf("[lk_sb] apply_dock_gallery frames=%d rgb=%d,%d,%d mode=%d flags=0x%x -> %d\n",
+               frameCount, red, green, blue, mode, flags, r);
+        return r;
+    }
+}
+
+// Island gallery: posicion (superficie 1) + (opcional) fotogramas Live +
+// intensidad de sombra + pintado. Calca EagleIslandGalleryExecutor.run.
+int lk_sb_apply_island_gallery(double x, double y, int shadowPercent,
+                               const char *framePath, const char *frameHashes,
+                               int red, int green, int blue, int mode, uint32_t flags) {
+    if (!g_lk_sb_session) return -100;      // sin sesion abierta
+    @autoreleasepool {
+        lk_eagle_configure_gallery_position(1, x, y);
+        int r;
+        bool configured = framePath
+            ? lk_eagle_configure_island_live_gallery(framePath, frameHashes)
+            : lk_eagle_configure_island_live_gallery(NULL, NULL);
+        if (!configured) {
+            r = -29;                        // identidad de fotogramas rechazada
+        } else {
+            lk_eagle_set_island_gallery_shadow_intensity(shadowPercent);
+            r = lk_eagle_set_aura_studio(g_lk_sb_session, red, green, blue, mode, flags);
+        }
+        lk_eagle_configure_island_live_gallery(NULL, NULL);         // reset (defer del ejecutor)
+        lk_eagle_configure_gallery_position(1, 0, 0);               // reset (defer del ejecutor)
+        printf("[lk_sb] apply_island_gallery hasFrames=%d rgb=%d,%d,%d mode=%d flags=0x%x -> %d\n",
+               framePath ? 1 : 0, red, green, blue, mode, flags, r);
+        return r;
+    }
+}
+
+// Bateria: superficie 2 shadow + set_battery_aura_direct, con su reset.
+// Calca EagleBatteryAuraAccess.Session.apply.
+int lk_sb_apply_battery(int shadowPercent, int red, int green, int blue, int style) {
+    if (!g_lk_sb_session) return -100;      // sin sesion abierta
+    @autoreleasepool {
+        lk_eagle_configure_aura_shadow_intensity(2, shadowPercent);
+        int r = lk_eagle_set_battery_aura_direct(g_lk_sb_session, red, green, blue, style);
+        lk_eagle_configure_aura_shadow_intensity(2, 100);   // reset (defer del ejecutor)
+        printf("[lk_sb] apply_battery rgb=%d,%d,%d style=%d shadow=%d -> %d\n",
+               red, green, blue, style, shadowPercent, r);
+        return r;
+    }
+}
+
+// Neon de iconos. Calca EagleHomeAppearanceAccess.Session.applyIconNeon:
+// con sombra solo si intensity>0 y hay sombra (nil en Swift => shadowPercent<0 aqui).
+int lk_sb_apply_icon_neon(int style, int palette, int intensity,
+                          int red, int green, int blue, int shadowPercent) {
+    if (!g_lk_sb_session) return -100;      // sin sesion abierta
+    @autoreleasepool {
+        int r;
+        if (intensity > 0 && shadowPercent >= 0) {
+            r = lk_eagle_set_home_icon_neon_with_shadow(g_lk_sb_session, style, palette,
+                                                        shadowPercent, red, green, blue);
+        } else {
+            r = lk_eagle_set_home_icon_neon(g_lk_sb_session, style, palette, intensity,
+                                            red, green, blue);
+        }
+        printf("[lk_sb] apply_icon_neon style=%d palette=%d intensity=%d rgb=%d,%d,%d shadow=%d -> %d\n",
+               style, palette, intensity, red, green, blue, shadowPercent, r);
+        return r;
+    }
+}
+
+// Color del texto (etiqueta) de los iconos. Calca
+// EagleHomeAppearanceAccess.Session.applyLabelColor.
+int lk_sb_apply_label_color(int red, int green, int blue, int enabled) {
+    if (!g_lk_sb_session) return -100;      // sin sesion abierta
+    @autoreleasepool {
+        int r = lk_eagle_set_home_label_color(g_lk_sb_session, red, green, blue, enabled ? 1 : 0);
+        printf("[lk_sb] apply_label_color rgb=%d,%d,%d enabled=%d -> %d\n",
+               red, green, blue, enabled, r);
         return r;
     }
 }
