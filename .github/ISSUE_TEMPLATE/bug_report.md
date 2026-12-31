@@ -26,7 +26,7 @@ Describe the visible result and copy Eagle's exact alert or error message.
 
 ## Feature details
 
-- Feature (Styles, Wallpapers, Cards, Passcode, Icons, Dock, Island Aura, Eagle System):
+- Feature (Aura Studio, Island Gallery, Dock Gallery, Wallpapers, Passcode, Cards, Dock, App Name Color, Eagle System):
 - Selected theme/mode/package:
 - Did SpringBoard respring or did the whole device reboot?
 - Can it be reproduced once after reopening Eagle?
