@@ -209,6 +209,8 @@ struct DockCustomizerView: View {
         min(max(extendedCapacity, 7), 50)
     }
 
+    private var usesPreparedDockAccess: Bool { mgr.preparedSpringBoardAuraAccess != nil }
+
     private var extendedCapacityBinding: Binding<Int> {
         Binding(
             get: { safeExtendedCapacity },
@@ -227,6 +229,14 @@ struct DockCustomizerView: View {
             }
 
             if allowExtendedCapacity {
+                if usesPreparedDockAccess {
+                    Text(EagleLocalization.text(
+                        en: "The current prepared access supports 4, 5 or 6 Dock icons. Extended capacity is unavailable through this access.",
+                        es: "El acceso preparado actual admite 4, 5 o 6 iconos en el Dock. La capacidad ampliada no está disponible con este acceso."
+                    ))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 Stepper(value: extendedCapacityBinding, in: 7...50) {
                     Text("\(safeExtendedCapacity)")
                         .font(.title3.weight(.semibold))
@@ -257,6 +267,10 @@ struct DockCustomizerView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(EagleApplyButtonStyle(busy: isApplying))
+                // Forced always-on at the architect's request: anyone may try extended
+                // capacity at their own risk. The runtime check below and the native
+                // prepared-access engine (returns -101 for >6) remain the real guards,
+                // so an unsupported path reports it rather than breaking the Dock.
                 .accessibilityIdentifier("eagle-dock-extended-apply")
             }
         }
@@ -314,6 +328,16 @@ struct DockCustomizerView: View {
             return
         }
         isApplying = true
+
+        if let preparedAccess = mgr.preparedSpringBoardAuraAccess {
+            // Forced at the architect's request: let the extended request reach the native
+            // prepared-access engine instead of pre-blocking it here. The engine still
+            // returns -101 ("only 4, 5 or 6") for unsupported counts and does not change
+            // the Dock, so an extended attempt is tried at the user's own risk and a path
+            // that cannot do it reports that rather than breaking the Dock.
+            applyPreparedDockCapacity(preparedAccess, capacity: capacity)
+            return
+        }
 
         let applyWithSession = {
             guard let process = self.mgr.sbProc else {
@@ -402,6 +426,41 @@ struct DockCustomizerView: View {
         }
     }
 
+    private func applyPreparedDockCapacity(_ access: any EagleSpringBoardAuraAccess, capacity: Int) {
+        let targetPID = EagleAuraStudioAccess.currentSpringBoardPID()
+        guard targetPID > 0, targetPID != EagleSpringBoardProcessIdentity.busyPID else {
+            finishWithError(EagleLocalization.text(
+                en: "SpringBoard is busy or unavailable. The Dock was not changed.",
+                es: "SpringBoard está ocupado o no está disponible. No se cambió el Dock."
+            ))
+            return
+        }
+        let box = EagleSpringBoardAuraAccessBox(access)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = box.value.applyDockCapacity(Int32(capacity))
+            let currentPID = EagleAuraStudioAccess.currentSpringBoardPID()
+            DispatchQueue.main.async {
+                self.isApplying = false
+                guard currentPID == targetPID else {
+                    self.alert = EagleDockAlert(message: EagleLocalization.text(
+                        en: "SpringBoard changed during the Dock update. The result was not verified.",
+                        es: "SpringBoard cambió durante la actualización del Dock. No se verificó el resultado."
+                    ))
+                    return
+                }
+                guard result == 0 else {
+                    self.alert = EagleDockAlert(message: self.message(forResult: result))
+                    return
+                }
+                UserDefaults.standard.set(false, forKey: EagleStoredThemeValues.extendedDockMayBeActiveKey)
+                self.alert = EagleDockAlert(message: EagleLocalization.text(
+                    en: "The Dock now accepts \(capacity) icons. Return to the Home Screen and drag apps into the new spaces.",
+                    es: "El Dock ahora acepta \(capacity) iconos. Vuelve a la pantalla de inicio y arrastra apps a los espacios nuevos."
+                ), succeeded: true)
+            }
+        }
+    }
+
     private func finishWithError(_ message: String) {
         DispatchQueue.main.async {
             self.isApplying = false
@@ -411,6 +470,16 @@ struct DockCustomizerView: View {
 
     private func message(forResult result: Int32) -> String {
         switch result {
+        case -100:
+            return EagleLocalization.text(
+                en: "The prepared SpringBoard session was unavailable. The Dock was not changed.",
+                es: "La sesión preparada de SpringBoard no estaba disponible. No se cambió el Dock."
+            )
+        case -101:
+            return EagleLocalization.text(
+                en: "The current prepared access supports only 4, 5 or 6 Dock icons.",
+                es: "El acceso preparado actual admite solo 4, 5 o 6 iconos en el Dock."
+            )
         case -2:
             return EagleLocalization.text(
                 en: "SpringBoard did not expose its icon controller.",
@@ -420,6 +489,11 @@ struct DockCustomizerView: View {
             return EagleLocalization.text(
                 en: "Eagle could not find the active Dock. Unlock the iPhone, visit the Home Screen once, and try again.",
                 es: "Eagle no encontró el Dock activo. Desbloquea el iPhone, visita la pantalla de inicio una vez e inténtalo de nuevo."
+            )
+        case -4:
+            return EagleLocalization.text(
+                en: "Eagle could not verify a compatible editable Dock layout.",
+                es: "Eagle no pudo verificar una disposición del Dock compatible y editable."
             )
         case -5:
             return EagleLocalization.text(

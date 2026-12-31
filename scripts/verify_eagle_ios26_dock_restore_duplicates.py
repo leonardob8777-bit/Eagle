@@ -59,6 +59,14 @@ fixture = r'''
 @implementation RemoteCall
 @end
 
+// This fixture exercises the unchanged iOS 26 body. The separate real-UIKit
+// fixture covers the new dual-host iOS 27 dispatch and cleanup.
+static NSInteger rc_runtime_ios_major_version(void) { return 26; }
+static int eagle_aura_restore_dock_ios27(RemoteCall *proc, uint64_t dock) {
+    (void)proc; (void)dock;
+    return -777; // Any accidental dispatch to this route fails every receipt.
+}
+
 static const NSInteger kEagleDockAuraTag = 0xEA725;
 static const NSInteger kEagleDockAuraGlowTag = 0xEA726;
 static const NSInteger kEagleDockAuraStagingTag = 0xEA727;

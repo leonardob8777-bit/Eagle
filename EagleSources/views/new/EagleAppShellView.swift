@@ -8,6 +8,7 @@ private enum EagleAppSection: Hashable {
 
 struct EagleAppShellView: View {
     let passcodeAccess: EaglePasscodeScreenAccess
+    @StateObject private var prepareAvailability = EaglePrepareAvailability.shared
     @State private var selectedSection = EagleAppSection.customize
     /// Observed so the tab titles and contents change language at once, like the rest of the app.
     @AppStorage(EagleLanguage.storageKey) private var language = EagleLanguage.english
@@ -71,6 +72,7 @@ struct EagleAppShellView: View {
         // A light tick when switching tabs, like a system picker.
         .onChange(of: selectedSection) { _ in UISelectionFeedbackGenerator().selectionChanged() }
         .onChange(of: language) { _ in rebuildTabsWhenSettled() }
+        .task { _ = await prepareAvailability.refreshIfNeeded() }
         .onAppear {
             // The screens land as soon as Eagle opens. With the welcome on top this happens out of sight,
             // so when it opens they are already in place and nothing lands afterwards.
@@ -429,16 +431,6 @@ private struct EagleBeta10AccessView: View {
                     EagleAccessView(compact: false)
                         .eagleArrival(1)
                         .eagleScrollDepth()
-
-                    if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27 {
-                        EagleTerminusKernelCard()
-                            .eagleArrival(1)
-                            .eagleScrollDepth()
-
-                        EagleLaraKernelCard()
-                            .eagleArrival(1)
-                            .eagleScrollDepth()
-                    }
 
                     EaglePrepareReportButton()
                     .eagleArrival(2)

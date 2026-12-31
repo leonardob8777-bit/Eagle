@@ -23,6 +23,9 @@ struct EagleWallpaperLayout<Show: View, Name: View, Options: View, Bar: View>: V
     let typing: Bool
     /// With less than this the numbers of a passcode could not be told apart, or touched.
     var least: CGFloat = 310
+    /// For something that does not fill the screen: how high it is, for the screen's width. Its name goes with it,
+    /// right under it, and the options at the top.
+    var fitted: ((CGFloat) -> CGFloat)?
     @ViewBuilder let show: Show
     @ViewBuilder let name: Name
     @ViewBuilder let options: Options
@@ -35,12 +38,17 @@ struct EagleWallpaperLayout<Show: View, Name: View, Options: View, Bar: View>: V
             // The same views whether it scrolls or not: turning the iPhone closes nothing that is open.
             ScrollView {
                 VStack(spacing: 12) {
-                    // It is given a size: left to itself, an iPhone would be as wide as the screen.
-                    GeometryReader { place in
-                        show.frame(width: place.size.width, height: place.size.height)
+                    if let fitted {
+                        row(options).padding(.top, 4)
+                        Spacer(minLength: 0)
+                        stage.frame(height: fitted(room.size.width))
+                        row(name.frame(minHeight: 46))
+                        Spacer(minLength: 0)
+                    } else {
+                        stage.frame(minHeight: typing ? 160 : least, maxHeight: .infinity)
+                        row(name.frame(minHeight: 46))
+                        row(options)
                     }
-                    .frame(maxWidth: .infinity, minHeight: typing ? 160 : least, maxHeight: .infinity)
-                    rows
                 }
                 .padding(.bottom, scrolls ? 40 : 14)
                 .frame(minHeight: room.size.height)
@@ -66,13 +74,18 @@ struct EagleWallpaperLayout<Show: View, Name: View, Options: View, Bar: View>: V
         .environment(\.eagleActionBarFade, scrolls ? 30 : 0)
     }
 
-    private var rows: some View {
-        VStack(spacing: 12) {
-            name.frame(minHeight: 46)
-            options
+    private var stage: some View {
+        // It is given a size: left to itself, an iPhone would be as wide as the screen.
+        GeometryReader { place in
+            show.frame(width: place.size.width, height: place.size.height)
         }
-        .frame(maxWidth: 640)
-        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func row(_ content: some View) -> some View {
+        content
+            .frame(maxWidth: 640)
+            .padding(.horizontal, 20)
     }
 }
 
@@ -196,9 +209,17 @@ enum EagleCardStage {
     static let ratio: CGFloat = 1200.0 / 757
     static let corner: CGFloat = 0.052
 
+    /// Between it and the ones beside it.
+    static let gap: CGFloat = 12
+
+    /// The room it takes on a screen of that width, with its shadow and the marks around some of them.
+    static func height(for width: CGFloat) -> CGFloat {
+        card(in: CGSize(width: width, height: .infinity)).height + 64
+    }
+
     /// How large it is: it always leaves some room at its sides for the ones beside it.
     static func card(in room: CGSize) -> CGSize {
-        let width = max(min(room.width * 0.74, room.height * ratio, 460), 60).rounded()
+        let width = max(min(room.width * 0.82, room.height * ratio, 460), 60).rounded()
         return CGSize(width: width, height: (width / ratio).rounded())
     }
 }
@@ -220,6 +241,8 @@ struct EaglePhoneCarousel<Item: Identifiable, Phone: View>: View where Item.ID =
     /// How many have gone by. Cards go round even if there are three, and the one that leaves on one side is
     /// not the same view as when it comes on the other.
     @State private var passed = 0
+    /// While the screen comes in there are only the ones that can be seen.
+    @State private var hasLanded = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.verticalSizeClass) private var height
 
@@ -228,19 +251,20 @@ struct EaglePhoneCarousel<Item: Identifiable, Phone: View>: View where Item.ID =
             let room = proxy.size
             let size = kind == .card ? EagleCardStage.card(in: room) : EaglePhoneStage.phone(in: room)
             // From one to the next, with room between them.
-            let step: CGFloat = size.width * 0.9 + 34
+            let step: CGFloat = size.width * 0.9 + (kind == .card ? EagleCardStage.gap : 34)
             let index: Int = items.firstIndex { $0.id == chosen.id } ?? 0
             // Those that can be seen and two more on each side, which is as far as one throw goes.
             let reach = Int((room.width / 2 / step).rounded(.up)) + 2
             // After the last one comes the first, unless there are so few that one would be on both sides.
             let goesRound = items.count > (kind == .card ? 2 : 2 * reach + 2)
+            let drawn = hasLanded || drag + panned != 0 ? reach : reach - 2
             let pulled: CGFloat = pull(from: index, step: step, goesRound: goesRound)
             // In landscape they go on past this, on each side of the camera.
             let beyond: CGFloat = height == .compact ? 70 : 0
             let side: CGFloat = min(max((room.width - size.width) / 2, 0), 220) + beyond
             ZStack {
                 ZStack {
-                    ForEach(near(index, reach: reach, goesRound: goesRound), id: \.id) { _, offset, item in
+                    ForEach(near(index, reach: drawn, goesRound: goesRound), id: \.id) { _, offset, item in
                         page(item, offset, away: CGFloat(offset) + pulled / step, step: step, size: size)
                     }
                 }
@@ -272,6 +296,10 @@ struct EaglePhoneCarousel<Item: Identifiable, Phone: View>: View where Item.ID =
                     return select(items[next], by: way)
                 }
             })
+        }
+        .task {
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            hasLanded = true
         }
     }
 
@@ -321,7 +349,13 @@ struct EaglePhoneCarousel<Item: Identifiable, Phone: View>: View where Item.ID =
             .frame(width: size.width, height: size.height)
             // Darker, not see-through: the backdrop would show under them.
             .colorMultiply(Color(white: 1 - 0.32 * Double(aside)))
-            .shadow(color: .black.opacity(0.35), radius: 12, y: 7)
+            .background {
+                // Of a plain shape: that of the picture itself would have to be worked out again as it moves.
+                RoundedRectangle(cornerRadius: size.width * (kind == .card ? EagleCardStage.corner : 0.15), style: .continuous)
+                    .inset(by: 1)
+                    .fill(.black)
+                    .shadow(color: .black.opacity(0.35), radius: 12, y: 7)
+            }
             .background {
                 if EagleExclusive.includes(item.id) {
                     EagleShowCracks(around: kind == .card ? .card : .phone)

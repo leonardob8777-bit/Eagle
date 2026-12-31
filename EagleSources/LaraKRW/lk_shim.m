@@ -49,6 +49,10 @@ int  lk_eagle_set_home_icon_neon(RemoteCall *proc, int style, int palette, int i
 int  lk_eagle_set_home_icon_neon_with_shadow(RemoteCall *proc, int style, int palette,
                                              int shadowPercent, int red, int green, int blue);
 int  lk_eagle_set_home_label_color(RemoteCall *proc, int red, int green, int blue, int enabled);
+int  lk_eagle_set_dock_capacity(RemoteCall *proc, int count);
+int  lk_eagle_probe_island_cutouts(RemoteCall *proc);
+int  lk_eagle_probe_dock_background(RemoteCall *proc);
+int  lk_eagle_set_native_background_hidden(RemoteCall *proc, int surface, bool hidden);
 
 // Shim de la caja sellada. Los simbolos que chocan con DarkSword el prefijo los
 // reescribe a lk_* de forma transparente aqui (este archivo incluye el prefijo).
@@ -56,6 +60,14 @@ int  lk_eagle_set_home_label_color(RemoteCall *proc, int red, int green, int blu
 int lk_init(void)     { offsets_init(); return ds_run(); }
 int lk_selftest(void) { return krw_selftest(); }
 void lk_fini(void)    { ds_fini(); }
+
+// ds_suspend_carrier / ds_resume_carrier estan declaradas en krw_bridge.h (ya
+// incluido arriba) y selladas a lk_ds_* por el prefijo. Solo cierran/rearman el
+// socket-carrier; no tocan gCtx ni la sesion, asi que el R/W sigue disponible al
+// rearmar. El motor serializa ambas con gCarrierLock (ver libkrw.m), por eso es
+// seguro llamarlas desde el hilo principal en el ciclo de vida de la app.
+void lk_suspend_carrier(void) { ds_suspend_carrier(); }
+int  lk_resume_carrier(void)  { return ds_resume_carrier(); }
 uint64_t lk_kbase_get(void) { return kbase(); }
 
 bool lk_access_ready(void) {
@@ -651,5 +663,43 @@ int lk_sb_apply_label_color(int red, int green, int blue, int enabled) {
         printf("[lk_sb] apply_label_color rgb=%d,%d,%d enabled=%d -> %d\n",
                red, green, blue, enabled, r);
         return r;
+    }
+}
+
+int lk_sb_apply_dock_capacity(int count) {
+    if (count < 4 || count > 6) return -101;
+    if (!g_lk_sb_session) return -100;
+    @autoreleasepool {
+        int result = lk_eagle_set_dock_capacity(g_lk_sb_session, count);
+        printf("[lk_sb] apply_dock_capacity count=%d -> %d\n", count, result);
+        return result;
+    }
+}
+
+int lk_sb_inspect_island_cutouts(void) {
+    if (!g_lk_sb_session) return -100;
+    @autoreleasepool {
+        int result = lk_eagle_probe_island_cutouts(g_lk_sb_session);
+        printf("[lk_sb] inspect_island_cutouts -> %d\n", result);
+        return result;
+    }
+}
+
+int lk_sb_inspect_dock_background(void) {
+    if (!g_lk_sb_session) return -100;
+    @autoreleasepool {
+        int result = lk_eagle_probe_dock_background(g_lk_sb_session);
+        printf("[lk_sb] inspect_dock_background -> %d\n", result);
+        return result;
+    }
+}
+
+int lk_sb_set_native_background_hidden(int surface, int hidden) {
+    if ((surface != 0 && surface != 1) || (hidden != 0 && hidden != 1)) return -101;
+    if (!g_lk_sb_session) return -100;
+    @autoreleasepool {
+        int result = lk_eagle_set_native_background_hidden(g_lk_sb_session, surface, hidden != 0);
+        printf("[lk_sb] set_native_background_hidden surface=%d hidden=%d -> %d\n", surface, hidden, result);
+        return result;
     }
 }

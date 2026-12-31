@@ -32,7 +32,10 @@ properties = "\n".join(declaration(view, signature) for signature in [
 ])
 failure = declaration(view, "private func failUnavailableCompatibilityPipeline()")
 engine_compatibility = declaration(view, "private func resolvePreparedEngineCompatibility()")
-assert ".disabled(isBusy || !canAttemptPrepare || isdebugged())" in view
+# A tap may request metadata while compatibility is loading. The execution
+# boundary must still require the freshly resolved provider admission.
+assert ".disabled(isBusy || !canRequestPrepare || isdebugged())" in view
+assert "guard !isBusy, canAttemptPrepare, !isdebugged() else { return }" in prepare
 assert resolve.index("canResumeLegacyCompatibility(") < resolve.index("fetchkcache(")
 assert prepare.index("canResumeLegacyCompatibility(") < prepare.index("offsets_init()")
 

@@ -57,6 +57,13 @@ names=$( {
     skip=0
     for e in $EXCLUDE; do [ "$n" = "$e" ] && skip=1; done
     [ $skip -eq 1 ] && continue
+    if [ "$n" = "set_dock_icon_count" ]; then
+      # The transport's legacy helper already owns lk_set_dock_icon_count.
+      # Only the cloned UIKit renderer uses this separate entry point.
+      printf '#undef set_dock_icon_count\n'
+      printf '#define set_dock_icon_count lk_eagle_set_dock_capacity\n'
+      continue
+    fi
     printf '#define %s lk_%s\n' "$n" "$n"
   done
   echo ""
@@ -108,6 +115,9 @@ echo "   funciones renombradas: $(grep -c '^#define' "$HDR")"
 echo "== $OUT =="
 echo "   lineas: $(wc -l < "$OUT")"
 echo "   -- includes de sellado (cabeza) --"; sed -n '1,12p' "$OUT" | sed 's/^/     /'
-echo "   -- rutas de import corregidas --"; grep -nE '#(import|include) "\.\./' "$OUT" | sed 's/^/     /'
+echo "   -- rutas de import corregidas --"
+if grep -qE '#(import|include) "\.\./' "$OUT"; then
+  grep -nE '#(import|include) "\.\./' "$OUT" | sed 's/^/     /'
+fi
 echo "   -- parches iOS 27 aplicados --"
 grep -nE 'majorVersion == 27|iosMajor == 26 \|\| iosMajor == 27' "$OUT" | sed 's/^/     /'

@@ -50,6 +50,7 @@ nonisolated final class EagleLaraPosterBoardStore: @unchecked Sendable {
         let kind: Kind
         let provider: String
         let container: String
+        let storeName: String?
         let targetName: String
         let targetParent: Identity
         let owned: Identity
@@ -63,6 +64,7 @@ nonisolated final class EagleLaraPosterBoardStore: @unchecked Sendable {
         let build: String
         let id: String
         let container: String
+        let storeName: String?
         let provider: String
         let targetName: String
     }
@@ -71,6 +73,7 @@ nonisolated final class EagleLaraPosterBoardStore: @unchecked Sendable {
         let url: URL
         let provider: String
         let container: String
+        let storeName: String
         let identity: Identity
     }
 
@@ -86,16 +89,19 @@ nonisolated final class EagleLaraPosterBoardStore: @unchecked Sendable {
     private let build: String
     private let session: EagleLaraPosterBoardSession?
     private let checkpoint: @Sendable (Checkpoint, URL, URL) throws -> Void
+    private let diagnostic: @Sendable (String) -> Void
 
     init(root: URL, containers: URL, machine: String, build: String,
          session: EagleLaraPosterBoardSession?,
-         checkpoint: @escaping @Sendable (Checkpoint, URL, URL) throws -> Void = { _, _, _ in }) {
+         checkpoint: @escaping @Sendable (Checkpoint, URL, URL) throws -> Void = { _, _, _ in },
+         diagnostic: @escaping @Sendable (String) -> Void = { _ in }) {
         self.root = Self.normalized(root)
         self.containers = Self.normalized(containers)
         self.machine = machine
         self.build = build
         self.session = session
         self.checkpoint = checkpoint
+        self.diagnostic = diagnostic
     }
 
     var hasCapturedSession: Bool { session != nil }
@@ -110,10 +116,12 @@ nonisolated final class EagleLaraPosterBoardStore: @unchecked Sendable {
         defer { close(fd) }
         guard let data = try? readFile(fd, maximum: 16 * 1024),
               let latest = try? JSONDecoder().decode(Latest.self, from: data),
-              latest.version == 1, latest.machine == machine, latest.build == build,
+              (latest.version == 1 || latest.version == 2), latest.machine == machine, latest.build == build,
               UUID(uuidString: latest.id) != nil, UUID(uuidString: latest.container) != nil,
               UUID(uuidString: latest.targetName) != nil, Self.providers.contains(latest.provider) else { return nil }
-        return destination(container: latest.container, provider: latest.provider, name: latest.targetName, directory: true)
+        guard let storeName = Self.recordedStore(version: latest.version, name: latest.storeName) else { return nil }
+        return destination(container: latest.container, storeName: storeName,
+                           provider: latest.provider, name: latest.targetName, directory: true)
     }
 
     var recoveryDetail: String {
@@ -127,12 +135,20 @@ nonisolated final class EagleLaraPosterBoardStore: @unchecked Sendable {
             try recoverProbes()
             var verified: [String] = []
             for provider in Self.providers {
-                guard let target = try? resolve(provider: provider) else { continue }
+                let target: Target
+                do { target = try resolve(provider: provider) }
+                catch {
+                    let detail = String(error.localizedDescription.prefix(768)).replacingOccurrences(of: "\n", with: " ")
+                    diagnostic("(posterboard discovery) provider=\(provider) result=unavailable error=\(detail)")
+                    continue
+                }
                 defer { close(target.fd) }
                 try probe(target)
-                verified.append(provider)
+                verified.append("\(provider) [store=\(target.storeName)]")
             }
-            guard !verified.isEmpty else { throw fail("No readable PosterBoard descriptor directory was found. Open Wallpapers once, then prepare Eagle again.") }
+            guard !verified.isEmpty else {
+                throw fail("PosterBoard's existing descriptor folders could not be verified. No wallpaper was changed.")
+            }
             try updateLatestIndex()
             return EaglePosterBoardAccessResult(canRead: true, canWrite: true, writeProbeVerified: true,
                 detail: "Prepared lara access: owned scratch write/read/move verified in \(verified.joined(separator: ", ")). Visible wallpaper effect is unverified.")
@@ -159,14 +175,15 @@ nonisolated final class EagleLaraPosterBoardStore: @unchecked Sendable {
             try synchronizeTree(staged)
             let owned = try identity(staged)
             let name = UUID().uuidString.uppercased()
-            var receipt = Receipt(version: 1, id: id, created: Date().timeIntervalSince1970,
+            var receipt = Receipt(version: 2, id: id, created: Date().timeIntervalSince1970,
                 machine: machine, build: build, generation: session!.generation, kind: .descriptor,
-                provider: provider, container: target.container, targetName: name,
+                provider: provider, container: target.container, storeName: target.storeName, targetName: name,
                 targetParent: target.identity, owned: owned, fingerprints: [expected],
                 phase: .publishIntent, detail: "owned staged copy; publication not yet confirmed")
             try save(receipt, first: true)
             let destination = target.url.appendingPathComponent(name, isDirectory: true)
             try checkpoint(.beforePublish, destination, quarantine(receipt))
+            try verifyParent(target)
             try move(staged, toFD: target.fd, name: name)
             try checkpoint(.afterPublish, destination, quarantine(receipt))
             try verifyParent(target)
@@ -184,7 +201,7 @@ nonisolated final class EagleLaraPosterBoardStore: @unchecked Sendable {
             guard var receipt = try receipts().first(where: { self.destination($0).path == path && $0.kind == .descriptor }) else {
                 throw fail("Only a wallpaper with an Eagle lara ownership receipt can be restored.")
             }
-            let target = try resolve(provider: receipt.provider, container: receipt.container)
+            let target = try recordedTarget(receipt)
             defer { close(target.fd) }
             guard target.identity == receipt.targetParent else { throw fail("PosterBoard's descriptor directory changed. Recovery was preserved.") }
             // A fresh scratch proves effective sandbox access, not only flags.
@@ -215,13 +232,14 @@ nonisolated final class EagleLaraPosterBoardStore: @unchecked Sendable {
         let a = try fingerprint(staged, kind: .probe)
         let b = Fingerprint(entries: [Entry(path: "payload", directory: false,
                                            bytes: UInt64(second.count), hash: Self.hash(second))])
-        var receipt = Receipt(version: 1, id: id, created: Date().timeIntervalSince1970,
+        var receipt = Receipt(version: 2, id: id, created: Date().timeIntervalSince1970,
             machine: machine, build: build, generation: session!.generation, kind: .probe,
-            provider: target.provider, container: target.container, targetName: ".eagle-lara-probe-" + id,
+            provider: target.provider, container: target.container, storeName: target.storeName, targetName: ".eagle-lara-probe-" + id,
             targetParent: target.identity, owned: owned, fingerprints: [a, b],
             phase: .publishIntent, detail: "owned scratch publication intent")
         try save(receipt, first: true)
         let destination = self.destination(receipt)
+        try verifyParent(target)
         try move(staged, toFD: target.fd, name: receipt.targetName)
         let fd = openat(target.fd, receipt.targetName, O_RDWR | O_NOFOLLOW | O_CLOEXEC)
         guard fd >= 0 else { throw fail("PosterBoard scratch cannot be opened for write. Recovery was retained.") }
@@ -307,45 +325,261 @@ nonisolated final class EagleLaraPosterBoardStore: @unchecked Sendable {
 
     private func recoverProbes() throws {
         for var receipt in try receipts() where receipt.kind == .probe && receipt.phase != .quarantined {
-            let target = try resolve(provider: receipt.provider, container: receipt.container)
+            let target = try recordedTarget(receipt)
             defer { close(target.fd) }
             guard target.identity == receipt.targetParent else { throw fail("A scratch recovery directory changed; no wallpaper was installed.") }
             try park(&receipt, target: target)
         }
     }
 
-    private func resolve(provider: String, container wanted: String? = nil) throws -> Target {
+    private func resolve(provider: String, container wanted: String? = nil,
+                         storeName wantedStore: String? = nil) throws -> Target {
         guard Self.providers.contains(provider) else { throw fail("Unsupported wallpaper provider.") }
-        let fd = try directory(containers, create: false)
-        defer { close(fd) }
-        let names = try wanted.map { [$0] } ?? FileManager.default.contentsOfDirectory(atPath: containers.path)
-        for name in names where UUID(uuidString: name) != nil {
-            let candidate = openat(fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-            guard candidate >= 0 else { continue }
-            defer { close(candidate) }
-            let metadata = openat(candidate, ".com.apple.mobile_container_manager.metadata.plist", O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
-            guard metadata >= 0 else { continue }
-            let bytes = try? readFile(metadata, maximum: 1024 * 1024)
-            close(metadata)
-            guard let bytes,
-                  let values = try? PropertyListSerialization.propertyList(from: bytes, format: nil) as? [String: Any],
-                  values["MCMMetadataIdentifier"] as? String == "com.apple.PosterBoard" else { continue }
-            let url = containers.appendingPathComponent(name, isDirectory: true)
-                .appendingPathComponent("Library/Application Support/PRBPosterExtensionDataStore/61/Extensions", isDirectory: true)
-                .appendingPathComponent(provider, isDirectory: true).appendingPathComponent("descriptors", isDirectory: true)
-            let targetFD = try directory(url, create: false)
-            var status = stat()
-            guard fstat(targetFD, &status) == 0 else { close(targetFD); throw fail("Wallpaper directory identity unavailable.") }
-            return Target(fd: targetFD, url: url, provider: provider, container: name, identity: Identity(status))
+        guard wanted == nil || UUID(uuidString: wanted!) != nil,
+              wantedStore == nil || Self.validStoreName(wantedStore!) else {
+            throw fail("Invalid recorded PosterBoard directory.")
         }
-        throw fail("PosterBoard's prepared data container was not found.")
+        var uuidDirectories = 0, readableMetadata = 0, matchingContainers = 0
+        var storeDirectories = 0, targetCount = 0, metadataFailures = 0
+        var attributeChecks = 0, attributeMatches = 0, attributeFailures = 0
+        var stage = "containers-root", failureErrno: Int32 = 0, outcome = "failed"
+        var targetFailure: (stage: String, code: Int32)?
+        var selected: Target?
+        var transferred = false
+        defer {
+            if !transferred, let selected { close(selected.fd) }
+            diagnostic("(posterboard discovery) provider=\(provider) result=\(outcome) " +
+                "uuidDirs=\(uuidDirectories) metadataReadable=\(readableMetadata) " +
+                "metadataFailures=\(metadataFailures) matchingContainers=\(matchingContainers) " +
+                "attributeChecks=\(attributeChecks) attributeMatches=\(attributeMatches) attributeFailures=\(attributeFailures) " +
+                "storeDirs=\(storeDirectories) targets=\(targetCount) stage=\(stage) errno=\(failureErrno) " +
+                "recordedRoute=\(wanted != nil && wantedStore != nil)")
+        }
+        let fd: Int32
+        do { fd = try directory(containers, create: false) }
+        catch {
+            failureErrno = errno
+            throw fail("PosterBoard container root cannot be read. \(error.localizedDescription)")
+        }
+        defer { close(fd) }
+        stage = "containers-list"
+        let names = try wanted.map { [$0] } ?? directoryNames(fd, limit: 4096)
+        for name in names where UUID(uuidString: name) != nil {
+            uuidDirectories += 1
+            stage = "container-open"
+            let candidate = openat(fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard candidate >= 0 else { failureErrno = errno; continue }
+            defer { close(candidate) }
+            stage = "container-metadata"
+            let metadata = openat(candidate, ".com.apple.mobile_container_manager.metadata.plist", O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+            let matches: Bool
+            if metadata >= 0 {
+                do {
+                    defer { close(metadata) }
+                    matches = try autoreleasepool {
+                        let bytes = try readFile(metadata, maximum: 1024 * 1024)
+                        readableMetadata += 1
+                        guard let values = try PropertyListSerialization.propertyList(from: bytes, format: nil) as? [String: Any] else { return false }
+                        return values["MCMMetadataIdentifier"] as? String == "com.apple.PosterBoard"
+                    }
+                } catch { failureErrno = errno; metadataFailures += 1; continue }
+            } else {
+                let openError = errno
+                failureErrno = openError; metadataFailures += 1
+                // Some containers expose their MCM owner on the directory even
+                // when the metadata file is unavailable. Keep the same opened,
+                // no-follow directory; a filename or layout alone is not proof.
+                guard openError == EPERM || openError == EACCES || openError == ENOENT else { continue }
+                stage = "container-attributes"; attributeChecks += 1
+                do { matches = try matchesPosterBoardOwnerAttributes(candidate) }
+                catch { attributeFailures += 1; continue }
+                if matches { attributeMatches += 1 }
+            }
+            guard matches else { continue }
+            matchingContainers += 1
+            stage = "store-root"
+            let storeRoot: Int32
+            do {
+                storeRoot = try relativeDirectory(candidate,
+                    components: ["Library", "Application Support", "PRBPosterExtensionDataStore"])
+            } catch { failureErrno = errno; targetFailure = (stage, errno); continue }
+            defer { close(storeRoot) }
+            stage = "store-list"
+            let stores = try wantedStore.map { [$0] } ?? directoryNames(storeRoot, limit: 32)
+            for storeName in stores where Self.validStoreName(storeName) {
+                stage = "store-open"
+                let store = openat(storeRoot, storeName, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                guard store >= 0 else { failureErrno = errno; targetFailure = (stage, errno); continue }
+                defer { close(store) }
+                storeDirectories += 1
+                stage = "provider-descriptors"
+                let targetFD: Int32
+                do { targetFD = try relativeDirectory(store, components: ["Extensions", provider, "descriptors"]) }
+                catch { failureErrno = errno; targetFailure = (stage, errno); continue }
+                var status = stat()
+                guard fstat(targetFD, &status) == 0 else {
+                    failureErrno = errno; close(targetFD)
+                    throw fail("PosterBoard directory identity could not be read.")
+                }
+                targetCount += 1
+                guard selected == nil else {
+                    close(targetFD); outcome = "ambiguous"; stage = "target-identity"; failureErrno = 0
+                    throw fail("More than one existing PosterBoard descriptor directory matches \(provider). No directory was selected.")
+                }
+                let url = descriptorDirectory(container: name, storeName: storeName, provider: provider)
+                selected = Target(fd: targetFD, url: url, provider: provider, container: name,
+                                  storeName: storeName, identity: Identity(status))
+            }
+        }
+        guard let selected else {
+            outcome = "missing"
+            if let targetFailure { stage = targetFailure.stage; failureErrno = targetFailure.code }
+            throw fail("No verified existing descriptor directory for \(provider) " +
+                "(containers=\(matchingContainers), readableMetadata=\(readableMetadata), " +
+                "stores=\(storeDirectories), stage=\(stage), errno=\(failureErrno)).")
+        }
+        stage = "selected"; outcome = "verified-existing"; failureErrno = 0
+        transferred = true
+        diagnostic("(posterboard discovery) provider=\(provider) selectedStore=\(String(reflecting: selected.storeName)) existingOnly=true")
+        return selected
+    }
+
+    /// MCM directory attributes are an alternative owner record, not a path
+    /// hint. Every present attribute must independently name PosterBoard.
+    /// Readable metadata remains authoritative and never enters this fallback.
+    private func matchesPosterBoardOwnerAttributes(_ fd: Int32) throws -> Bool {
+        var before = stat()
+        guard fstat(fd, &before) == 0, before.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else {
+            throw fail("Container attribute identity is unavailable.")
+        }
+        let names = ["com.apple.containermanager.identifier", "com.apple.containermanager.identity"]
+        var evidence: [Bool] = []
+        for name in names {
+            let length = fgetxattr(fd, name, nil, 0, 0, 0)
+            if length < 0 && errno == ENOATTR { continue }
+            guard length > 0, length <= 64 * 1024 else {
+                throw fail("Container owner attribute is unavailable or too large.")
+            }
+            var bytes = Data(count: length)
+            let received = bytes.withUnsafeMutableBytes { fgetxattr(fd, name, $0.baseAddress, $0.count, 0, 0) }
+            guard received == length, fgetxattr(fd, name, nil, 0, 0, 0) == length else {
+                throw fail("Container owner attribute changed while reading.")
+            }
+            var repeated = Data(count: length)
+            let reread = repeated.withUnsafeMutableBytes { fgetxattr(fd, name, $0.baseAddress, $0.count, 0, 0) }
+            guard reread == length, repeated == bytes else {
+                throw fail("Container owner attribute changed while reading.")
+            }
+            if name == names[0] {
+                // Accept an exact textual owner, optionally C-string terminated.
+                let owner = Data("com.apple.PosterBoard".utf8)
+                evidence.append(bytes == owner || bytes == owner + Data([0]))
+            } else {
+                evidence.append(Self.isPosterBoardIdentityAttribute(bytes))
+            }
+        }
+        var after = stat()
+        guard fstat(fd, &after) == 0, Identity(after) == Identity(before),
+              before.st_mtimespec.tv_sec == after.st_mtimespec.tv_sec,
+              before.st_mtimespec.tv_nsec == after.st_mtimespec.tv_nsec,
+              before.st_ctimespec.tv_sec == after.st_ctimespec.tv_sec,
+              before.st_ctimespec.tv_nsec == after.st_ctimespec.tv_nsec else {
+            throw fail("Container changed while reading its owner attributes.")
+        }
+        return !evidence.isEmpty && evidence.allSatisfy { $0 }
+    }
+
+    private static func isPosterBoardIdentityAttribute(_ bytes: Data) -> Bool {
+        if let plist = try? PropertyListSerialization.propertyList(from: bytes, format: nil) {
+            guard let values = plist as? [String: Any] else { return false }
+            return values["MCMMetadataIdentifier"] as? String == "com.apple.PosterBoard"
+        }
+        guard let text = String(data: bytes, encoding: .utf8), !text.contains("\0") else { return false }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.hasPrefix("<"), !trimmed.hasPrefix("bplist"),
+              text.unicodeScalars.allSatisfy({ scalar in
+                  scalar.value == 9 || scalar.value == 10 || scalar.value == 13 ||
+                      !CharacterSet.controlCharacters.contains(scalar)
+              }) else { return false }
+        let identifiers = text.components(separatedBy: "\n").compactMap { raw -> String? in
+            let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard line.hasPrefix("identifier:") else { return nil }
+            return String(line.dropFirst("identifier:".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        // No reverse-DNS substring guessing, preference-file hints or ambiguous
+        // multi-owner blobs are allowed to select a native container.
+        return !identifiers.isEmpty && identifiers.allSatisfy { $0 == "com.apple.PosterBoard" }
+    }
+
+    private func recordedTarget(_ receipt: Receipt) throws -> Target {
+        guard let storeName = Self.recordedStore(version: receipt.version, name: receipt.storeName) else {
+            throw fail("Invalid recorded PosterBoard directory; recovery was retained.")
+        }
+        return try resolve(provider: receipt.provider, container: receipt.container, storeName: storeName)
+    }
+
+    /// Enumerates only entries of an already-open directory. No recursive or
+    /// speculative search; the caller applies the exact container/layout roles.
+    private func directoryNames(_ fd: Int32, limit: Int) throws -> [String] {
+        let duplicate = dup(fd)
+        guard duplicate >= 0 else { throw fail("PosterBoard directory cannot be duplicated.") }
+        guard fcntl(duplicate, F_SETFD, FD_CLOEXEC) == 0, let stream = fdopendir(duplicate) else {
+            close(duplicate); throw fail("PosterBoard directory cannot be listed.")
+        }
+        defer { closedir(stream) }
+        var names: [String] = []
+        errno = 0
+        while let entry = readdir(stream) {
+            let name = withUnsafePointer(to: entry.pointee.d_name) {
+                $0.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: entry.pointee.d_name)) { String(cString: $0) }
+            }
+            if name == "." || name == ".." { continue }
+            guard names.count < limit else { throw fail("PosterBoard directory listing exceeds its \(limit)-entry limit.") }
+            names.append(name)
+            errno = 0
+        }
+        guard errno == 0 else { throw fail("PosterBoard directory listing failed (errno \(errno)).") }
+        return names.sorted()
+    }
+
+    /// Open the observed route relative to its verified metadata container.
+    /// Never creates native directories or follows a link in any component.
+    private func relativeDirectory(_ parent: Int32, components: [String]) throws -> Int32 {
+        var current = dup(parent)
+        guard current >= 0 else { throw fail("PosterBoard parent directory is unavailable.") }
+        do {
+            guard fcntl(current, F_SETFD, FD_CLOEXEC) == 0 else { throw fail("PosterBoard parent descriptor cannot be protected.") }
+            for component in components {
+                guard !component.isEmpty, component != ".", component != "..",
+                      !component.contains("/"), !component.utf8.contains(0) else { throw fail("Unsafe PosterBoard directory component.") }
+                let next = openat(current, component, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                guard next >= 0 else { throw fail("PosterBoard directory component \(component) is unavailable (errno \(errno)).") }
+                close(current); current = next
+            }
+            return current
+        } catch { close(current); throw error }
+    }
+
+    private static func validStoreName(_ name: String) -> Bool {
+        !name.isEmpty && name.utf8.count <= 128 && !name.hasPrefix(".") &&
+            !name.contains("/") && !name.contains("\\") &&
+            !name.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+    }
+
+    /// Old receipts are permanently bound to the original61 route. A newly
+    /// discovered route is recorded before publication and never guessed later.
+    private static func recordedStore(version: Int, name: String?) -> String? {
+        if version == 1 { return name == nil ? "61" : nil }
+        guard version == 2, let name, validStoreName(name) else { return nil }
+        return name
     }
 
     private func verifyParent(_ target: Target) throws {
-        let checked = try directory(target.url, create: false)
-        defer { close(checked) }
-        var status = stat()
-        guard fstat(checked, &status) == 0, Identity(status) == target.identity else {
+        // Revalidate both the MCM owner and the exact recorded route before
+        // publication and after readback; never rediscover a replacement.
+        let checked = try resolve(provider: target.provider, container: target.container, storeName: target.storeName)
+        defer { close(checked.fd) }
+        guard checked.identity == target.identity else {
             throw fail("PosterBoard's target directory changed; recovery was retained.")
         }
     }
@@ -625,8 +859,9 @@ nonisolated final class EagleLaraPosterBoardStore: @unchecked Sendable {
         let parent = try directory(root, create: true)
         defer { close(parent) }
         // A no-active marker avoids unlink races in the app-owned index too.
-        let marker = Latest(version: 1, machine: machine, build: build,
+        let marker = Latest(version: 2, machine: machine, build: build,
             id: latest?.id ?? "", container: latest?.container ?? "",
+            storeName: latest.flatMap { Self.recordedStore(version: $0.version, name: $0.storeName) },
             provider: latest?.provider ?? "", targetName: latest?.targetName ?? "")
         let data = try JSONEncoder().encode(marker)
         let temp = ".latest-" + UUID().uuidString
@@ -636,7 +871,8 @@ nonisolated final class EagleLaraPosterBoardStore: @unchecked Sendable {
     }
 
     private func valid(_ r: Receipt) -> Bool {
-        guard r.version == 1, UUID(uuidString: r.id) != nil, UUID(uuidString: r.container) != nil,
+        guard Self.recordedStore(version: r.version, name: r.storeName) != nil,
+              UUID(uuidString: r.id) != nil, UUID(uuidString: r.container) != nil,
               Self.providers.contains(r.provider), !r.machine.isEmpty, !r.build.isEmpty,
               r.targetParent.kind == UInt16(S_IFDIR), r.targetParent.inode > 0, r.owned.inode > 0,
               r.created.isFinite, r.created > 0,
@@ -670,12 +906,20 @@ nonisolated final class EagleLaraPosterBoardStore: @unchecked Sendable {
     private func workURL(_ id: String) -> URL { root.appendingPathComponent("work", isDirectory: true).appendingPathComponent(id, isDirectory: true) }
     private func quarantine(_ r: Receipt) -> URL { workURL(r.id).appendingPathComponent("quarantine") }
     private func destination(_ r: Receipt) -> URL {
-        destination(container: r.container, provider: r.provider, name: r.targetName, directory: r.kind == .descriptor)
+        // Every caller receives a validated receipt, or the fresh target of
+        // resolve. A v1 receipt always remains on61; it is never rediscovered.
+        destination(container: r.container,
+                    storeName: Self.recordedStore(version: r.version, name: r.storeName)!,
+                    provider: r.provider, name: r.targetName, directory: r.kind == .descriptor)
     }
-    private func destination(container: String, provider: String, name: String, directory: Bool) -> URL {
+    private func descriptorDirectory(container: String, storeName: String, provider: String) -> URL {
         containers.appendingPathComponent(container, isDirectory: true)
-            .appendingPathComponent("Library/Application Support/PRBPosterExtensionDataStore/61/Extensions", isDirectory: true)
+            .appendingPathComponent("Library/Application Support/PRBPosterExtensionDataStore", isDirectory: true)
+            .appendingPathComponent(storeName, isDirectory: true).appendingPathComponent("Extensions", isDirectory: true)
             .appendingPathComponent(provider, isDirectory: true).appendingPathComponent("descriptors", isDirectory: true)
+    }
+    private func destination(container: String, storeName: String, provider: String, name: String, directory: Bool) -> URL {
+        descriptorDirectory(container: container, storeName: storeName, provider: provider)
             .appendingPathComponent(name, isDirectory: directory)
     }
     private func exists(_ url: URL) -> Bool { var info = stat(); return lstat(Self.normalized(url).path, &info) == 0 }

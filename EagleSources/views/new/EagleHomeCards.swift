@@ -11,6 +11,8 @@ struct EagleHomeAuraCard: View {
 
     let title: String
     let subtitle: String
+    /// Under a sheet it stays still.
+    var covered = false
 
     private static let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
     private static let phone = CGSize(width: 200, height: 410)
@@ -81,7 +83,7 @@ struct EagleHomeAuraCard: View {
         return ZStack {
             // The colours are painted once and only turned, which costs next to nothing. The same ones give
             // the edge and its light, so each side is lit in the colour that it has.
-            TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: reduceMotion || !onScreen)) { context in
+            TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: reduceMotion || !onScreen || covered)) { context in
                 let turned = reduceMotion ? 0.08 : (context.date.timeIntervalSinceReferenceDate / 8)
                     .truncatingRemainder(dividingBy: 1)
                 ZStack {

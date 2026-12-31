@@ -53,14 +53,34 @@ assert "recoverableEmpty: { passcodeThemeManager.canRecoverEmptyTarget($0) }" in
 assert "access.acceptsCache(basePath, forRestore: true)" in restore
 assert "access.restoreCachePath(record: access.record)" in restore
 assert 'en: "Restore saved digit images"' in restore
-assert 'en: "Saved digit images restored."' in restore
-assert 'en: "The saved digit files were restored and read back. Confirm their visible appearance on the device."' in restore
+assert 'en: "Saved digit images restored and verified. Reload the interface, then check their appearance on the device."' in restore
+assert "visualReloadPending = true" in restore
+assert "stage=files.verified action=restore files=" in restore
+assert "readback=matched reloadPending=1 visibleEffect=unverified" in restore
+assert restore.index("passcodeThemeManager.restoreAll(") < restore.index("visualReloadPending = true")
+assert 'stage=failed action=restore reloadPending=0' in restore
 assert "keepVisible: true" in restore
 assert "failed: true, keepVisible: true" in restore
 
 apply = between(view, "    func applyTheme() {", "    func restoreTheme() {")
 assert "styleLoadID = UUID()" in apply
 assert "EaglePasscodeTargets.discoverBounded(at: basePath)" in apply
+assert 'en: "Digit image files written and verified. Reload the interface, then check their appearance on the device."' in apply
+assert "stage=files.verified action=apply files=" in apply
+assert "readback=matched reloadPending=1 visibleEffect=unverified" in apply
+assert apply.index("passcodeThemeManager.applyImage(") < apply.index("visualReloadPending = true")
+
+reload = between(view, "    private func requestVisualReload() {", "    private func showStatus(")
+assert "guard visualReloadPending, !reloadOptionsInFlight, !processing, !passcodeThemeManager.isApplying," in reload
+assert "!EaglePasscodeOperationGate.shared.isBusy, access.isReady else { return }" in reload
+assert "access.requestVisualReload(operationID: operationID)" in reload
+assert "visualReloadPending = false" not in reload, "Opening or cancelling a menu cannot verify the visible result"
+assert view.count("requestVisualReload()") == 2, "Only explicit confirmation may request reload options"
+reload_dialog = between(view, '.alert(EagleLocalization.text(en: "Open reload options?"', '.modifier(EagleGalleryOrder(kind: .passcode')
+assert 'en: "Open options"' in reload_dialog
+assert "isPresented: $showVisualReloadConfirmation" in reload_dialog
+assert "requestVisualReload()" in reload_dialog
+assert 'role: .cancel) {}' in reload_dialog
 
 use_style = between(view, "    private func useStyle(", "    func handleFileImport(")
 assert "let requestID = UUID()" in use_style
@@ -93,4 +113,4 @@ for language in ("Chinese", "Russian", "Vietnamese"):
     ):
         assert f'"{key}": "' in translations, (language, key)
 
-print("PASS: visible passcode restore, confirmation, explicit result state and translations")
+print("PASS: visible passcode restore, confirmation, verified files/reload-pending distinction, explicit-only reload and translations")

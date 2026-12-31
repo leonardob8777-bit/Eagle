@@ -38,6 +38,9 @@ nonisolated struct EagleWalletCardDiscovery {
     var fileManager: FileManager = .default
     /// Optional directory reader for deterministic diagnostics and tests.
     var listEntries: ((String) throws -> [String])? = nil
+    /// An existing, generation-bound service may inspect directory names when
+    /// the app sandbox cannot list an otherwise supported Wallet layout.
+    var fallbackListEntries: ((String) throws -> [String])? = nil
 
     private static let cardFiles = [
         "cardBackground@2x.png",
@@ -158,7 +161,17 @@ nonisolated struct EagleWalletCardDiscovery {
 
     private func listedEntries(in path: String, observation: inout Observation) -> [String]? {
         switch listDirectory(path) {
-        case .entries(let entries): return entries
+        case .entries(let entries):
+            let entries = entries.filter { $0 != "." && $0 != ".." }
+            // A directory service returns names, never paths. Do not let an
+            // unexpected entry escape the supported discovery roots.
+            guard entries.allSatisfy({
+                !$0.isEmpty && !$0.contains("/") && !$0.contains("\0")
+            }) else {
+                observation.unknownContent = true
+                return nil
+            }
+            return entries
         case .missing: return nil
         case .unreadable:
             observation.unreadable = true
@@ -176,6 +189,15 @@ nonisolated struct EagleWalletCardDiscovery {
                 return .entries(try fileManager.contentsOfDirectory(atPath: variant))
             } catch {
                 if !Self.isMissingOrNotDirectory(error as NSError) { unreadable = true }
+            }
+        }
+        if let fallbackListEntries {
+            for variant in Self.pathVariants(for: path) {
+                do {
+                    return .entries(try fallbackListEntries(variant))
+                } catch {
+                    if !Self.isMissingOrNotDirectory(error as NSError) { unreadable = true }
+                }
             }
         }
         return unreadable ? .unreadable : .missing

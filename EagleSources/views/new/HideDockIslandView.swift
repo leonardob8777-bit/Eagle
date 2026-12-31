@@ -141,12 +141,20 @@ private final class EagleDockBackgroundController: ObservableObject {
                 continuation.resume(returning: (result, true))
             }
         }
-        if response.enteredNative { refreshDiskState() }
+        let freshState = response.enteredNative ? refreshDiskState() : nil
         let result = response.result
         globallogger.log("(eagle.dock.recipe) op=\(operationID) stage=write.end result=\(result)")
         globallogger.flushToDisk()
         switch result {
         case .success:
+            guard freshState == (requested ? .hidden : .original) else {
+                globallogger.log("(eagle.dock.recipe) op=\(operationID) stage=readback.final requested=\(requested) state=\(freshState.map { String(describing: $0) } ?? "unreadable") verified=false")
+                globallogger.flushToDisk()
+                return failure(
+                    en: "The Dock update could not be verified. Fully close and reopen Eagle before another operation.",
+                    es: "No se pudo verificar el cambio del Dock. Cierra Eagle completamente y vuelve a abrirlo antes de otra operación."
+                )
+            }
             UserDefaults.standard.set(hidden, forKey: "eagle.dock.backgroundRecipeHidden")
             return EagleDockBackgroundResult(
                 succeeded: true,
@@ -164,15 +172,16 @@ private final class EagleDockBackgroundController: ObservableObject {
         EagleDockBackgroundResult(succeeded: false, message: EagleLocalization.text(en: en, es: es))
     }
 
-    private func refreshDiskState() {
+    @discardableResult private func refreshDiskState() -> EagleDockRecipes.State? {
         do {
             let state = try recipes.state()
             hidden = state == .hidden
             needsRecovery = state == .mixed
             UserDefaults.standard.set(hidden, forKey: "eagle.dock.backgroundRecipeHidden")
+            return state
         } catch {
-            hidden = false
             needsRecovery = true
+            return nil
         }
     }
 
@@ -186,7 +195,9 @@ private final class EagleDockBackgroundController: ObservableObject {
 
 struct HideDockIslandView: View {
     @ObservedObject private var mgr = EagleAccessManager.shared
+    @ObservedObject private var prepareAvailability = EaglePrepareAvailability.shared
     @StateObject private var dockBackgroundController = EagleDockBackgroundController.shared
+    @StateObject private var liveBackgroundController = EagleNativeBackgroundController.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var notice: HideSurfacesNotice?
     @State private var systemIslandSuppressed = false
@@ -194,6 +205,16 @@ struct HideDockIslandView: View {
     @State private var isUpdatingDockBackground = false
     @State private var isUpdatingIslandSetting = false
     @State private var islandReadFailed = false
+    @State private var isInspectingIslandCutouts = false
+    @State private var islandInspectionID: UUID?
+    @State private var islandInspectionStatus: String?
+    @State private var isInspectingDockBackground = false
+    @State private var dockInspectionID: UUID?
+    @State private var dockInspectionStatus: String?
+    @State private var isUpdatingLiveIsland = false
+    @State private var liveBackgroundOwnerID = UUID()
+    @State private var liveBackgroundRequestID: UUID?
+    @State private var liveReconciliationID: UUID?
     @State private var showAccess = false
     /// As they were the last time they could be read, which is how they are shown until Eagle is prepared.
     @AppStorage(EagleHiddenIsland.key) private var islandHidden = false
@@ -206,7 +227,25 @@ struct HideDockIslandView: View {
     private let springBoardPreferencesPath =
         "/var/Managed Preferences/mobile/com.apple.springboard.plist"
     private let suppressSystemIslandKey = "SBSuppressDynamicIslandCompletely"
-    private var busy: Bool { isUpdatingDockBackground || isUpdatingIslandSetting }
+    private var busy: Bool {
+        isUpdatingDockBackground || isUpdatingIslandSetting ||
+            isInspectingIslandCutouts || isInspectingDockBackground ||
+            isUpdatingLiveIsland || liveBackgroundController.isOperating
+    }
+    private var usesLiveBackgrounds: Bool {
+        ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27
+    }
+    private var liveBackgroundReady: Bool {
+        usesLiveBackgrounds && mgr.preparedEngineIdentifier == "lara" &&
+            mgr.dsready && mgr.hasOffsets && mgr.vfsready && mgr.sbxready &&
+            mgr.preparedSpringBoardAuraAccess != nil && !mgr.rcSafetyLocked
+    }
+    private var islandPreviewSeparated: Bool {
+        usesLiveBackgrounds ? liveBackgroundController.hidden[.island] == true : islandHidden
+    }
+    private var dockPreviewHidden: Bool {
+        usesLiveBackgrounds ? liveBackgroundController.hidden[.dock] == true : dockHidden
+    }
     private var islandSupported: Bool {
         EagleDynamicIslandCompatibility.current.canAttemptLiveIslandAura
     }
@@ -223,14 +262,31 @@ struct HideDockIslandView: View {
         } name: {
             note
         } options: {
-            EmptyView()
+            if offersIslandInspection || offersDockInspection { surfaceInspectionOptions }
         } bar: {
             EagleApplyBar {
                 if !mgr.dsready || islandWaits ||
                     dockAdmission.requiresPreparedLara && dockSupported && !dockAdmission.canStartOperation {
                     EaglePrepareBarButton(showsPrepare: $showAccess)
                 }
-                if dockBackgroundController.needsRecovery, dockSupported {
+                if usesLiveBackgrounds, liveBackgroundReady {
+                    if islandRestoreHardwareAllowed {
+                        Button {
+                            updateLiveBackgroundVisibility(false, surface: .island)
+                        } label: {
+                            Text(EagleLocalization.text(en: "Restore Island background", es: "Restaurar fondo de Island"))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(EagleSecondaryButtonStyle())
+                    }
+                    Button {
+                        updateLiveBackgroundVisibility(false, surface: .dock)
+                    } label: {
+                        Text(EagleLocalization.text(en: "Restore Dock background", es: "Restaurar fondo del Dock"))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(EagleSecondaryButtonStyle())
+                } else if !usesLiveBackgrounds, dockBackgroundController.needsRecovery, dockSupported {
                     Button {
                         updateDockBackgroundVisibility(false)
                     } label: {
@@ -276,15 +332,27 @@ struct HideDockIslandView: View {
         .onChange(of: mgr.sbxready) { _ in refreshState() }
         .onChange(of: scenePhase) { phase in
             if phase == .active { refreshState() }
-            else { dockBackgroundController.cancelPendingWork() }
+            else {
+                islandInspectionID = nil
+                dockInspectionID = nil
+                liveReconciliationID = nil
+                dockBackgroundController.cancelPendingWork()
+                invalidateLiveBackgroundPresentation()
+            }
+        }
+        .onDisappear {
+            islandInspectionID = nil
+            dockInspectionID = nil
+            liveReconciliationID = nil
+            invalidateLiveBackgroundPresentation()
         }
     }
 
     private func refreshState() {
         guard !busy else { return }
         reconcileDockBackgroundState()
+        // It also remembers what it reads, for the rest of Eagle.
         readSystemIslandSetting()
-        EagleHiddenIsland.remember()
     }
 
     /// One iPhone from top to bottom, seen from close: the Island, the Dock and, between them, where the rest of
@@ -292,7 +360,7 @@ struct HideDockIslandView: View {
     private var iPhone: some View {
         VStack(spacing: 2) {
             EaglePhoneEnd(edge: .top, solid: 76) { scale in
-                EaglePhoneIsland(hidden: islandHidden != (peeked == .top), scale: scale)
+                EaglePhoneIsland(hidden: islandPreviewSeparated != (peeked == .top), scale: scale)
             }
             .contentShape(Rectangle())
             .onTapGesture { peek(.top) }
@@ -303,15 +371,15 @@ struct HideDockIslandView: View {
                 .layoutPriority(1)
 
             EaglePhoneEnd(edge: .bottom, solid: 122) { scale in
-                EaglePhoneDock(hidden: dockHidden != (peeked == .bottom), scale: scale)
+                EaglePhoneDock(hidden: dockPreviewHidden != (peeked == .bottom), scale: scale)
             }
             .contentShape(Rectangle())
             .onTapGesture { peek(.bottom) }
         }
         .frame(maxWidth: 400)
         .padding(.horizontal, 20)
-        .animation(.easeInOut(duration: 0.35), value: islandHidden)
-        .animation(.easeInOut(duration: 0.35), value: dockHidden)
+        .animation(.easeInOut(duration: 0.35), value: islandPreviewSeparated)
+        .animation(.easeInOut(duration: 0.35), value: dockPreviewHidden)
         .animation(.easeInOut(duration: 0.35), value: peeked)
     }
 
@@ -329,10 +397,38 @@ struct HideDockIslandView: View {
     private var note: some View {
         ZStack {
             if busy {
-                EagleRainbowSpinner(size: 24)
+                HStack(spacing: 8) {
+                    EagleRainbowSpinner(size: 24)
+                    if isInspectingIslandCutouts {
+                        Text(EagleLocalization.text(
+                            en: "Checking camera cutouts…", es: "Comprobando recortes de cámara…"
+                        ))
+                        .font(.footnote)
+                    } else if isInspectingDockBackground {
+                        Text(EagleLocalization.text(
+                            en: "Checking Dock background…", es: "Comprobando fondo del Dock…"
+                        ))
+                        .font(.footnote)
+                    }
+                }
             } else {
-                Text(islandWaits
+                Text(dockInspectionStatus != nil
+                    ? EagleLocalization.text(
+                        en: "Diagnostic only. The Dock was not changed.",
+                        es: "Solo diagnóstico. No se cambió el Dock."
+                    )
+                    : islandInspectionStatus != nil
+                    ? EagleLocalization.text(
+                        en: "Diagnostic only. No separate cutout mode was enabled.",
+                        es: "Solo diagnóstico. No se activó ningún modo de recortes separados."
+                    )
+                    : islandWaits
                     ? EagleLocalization.text(en: "Prepare access first", es: "Prepara el acceso primero")
+                    : usesLiveBackgrounds
+                    ? EagleLocalization.text(
+                        en: "Live changes may be temporary. Check the result on the Home Screen.",
+                        es: "Los cambios en vivo pueden ser temporales. Comprueba el resultado en Inicio."
+                    )
                     : mgr.dsready && (islandSupported || dockSupported)
                     ? EagleLocalization.text(en: "Requires respring", es: "Requiere respring")
                     : EagleLocalization.text(
@@ -350,29 +446,335 @@ struct HideDockIslandView: View {
 
     /// Prepare got half way: enough for the Dock, not for the Island.
     private var islandWaits: Bool { mgr.dsready && islandSupported && !mgr.sbxready }
-    private var canPrepare: Bool { eagleSupportAssessment().allowsPrepare }
+    private var canPrepare: Bool { prepareAvailability.canRequestPrepare }
+
+    private var islandRestoreHardwareAllowed: Bool {
+        let hardware = EagleDynamicIslandCompatibility.current
+        return !hardware.isSimulator && hardware.availability != .unsupported
+    }
+
+    private var islandControlAvailable: Bool {
+        let hardware = EagleDynamicIslandCompatibility.current
+        return !hardware.isSimulator && hardware.availability == .supported &&
+            (islandSupported || canPrepare)
+    }
+
+    private var canToggleSystemIsland: Bool {
+        islandControlAvailable && !islandReadFailed && !busy &&
+            !isReadingSystemIslandSetting && (mgr.sbxready || canPrepare) &&
+            !mgr.dsrunning && !mgr.rcrunning && !mgr.vfsrunning && !mgr.sbxrunning &&
+            !mgr.fileopinprogress && scenePhase == .active &&
+            UIApplication.shared.applicationState == .active
+    }
+
+    private var islandUnavailableMessage: String? {
+        let hardware = EagleDynamicIslandCompatibility.current
+        if hardware.isSimulator {
+            return EagleLocalization.text(en: "Preview only in Simulator", es: "Solo vista previa en el simulador")
+        }
+        if hardware.availability == .unknown {
+            return EagleLocalization.text(en: "Island hardware not verified", es: "Hardware de Island sin verificar")
+        }
+        if hardware.availability == .unsupported { return nil }
+        if prepareAvailability.isChecking {
+            return EagleLocalization.text(en: "Checking compatibility…", es: "Comprobando compatibilidad…")
+        }
+        if prepareAvailability.canRetryMetadata {
+            return EagleLocalization.text(en: "Compatibility not verified", es: "Compatibilidad sin verificar")
+        }
+        if !islandSupported && !canPrepare {
+            return EagleLocalization.text(en: "Prepare unavailable with the current access", es: "Preparar no disponible con el acceso actual")
+        }
+        return nil
+    }
+
+    private func requestSystemIslandSuppression(_ hidden: Bool) {
+        guard canToggleSystemIsland else { return }
+        guard mgr.sbxready, islandSupported else { showAccess = true; return }
+        updateSystemIslandSuppression(hidden)
+        EagleHiddenIsland.remember()
+    }
+
+    private var offersIslandInspection: Bool {
+        ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27 && islandSupported
+    }
+
+    private var canInspectIslandCutouts: Bool {
+        offersIslandInspection && mgr.preparedSpringBoardAuraAccess != nil &&
+            mgr.hasOffsets && mgr.vfsready && mgr.sbxready && !busy &&
+            !isReadingSystemIslandSetting && !mgr.dsrunning && !mgr.rcrunning &&
+            !mgr.vfsrunning && !mgr.sbxrunning && !mgr.fileopinprogress && scenePhase == .active
+    }
+
+    private var offersDockInspection: Bool {
+        ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27 && dockSupported
+    }
+
+    private var canInspectDockBackground: Bool {
+        offersDockInspection && mgr.preparedSpringBoardAuraAccess != nil &&
+            mgr.hasOffsets && mgr.vfsready && mgr.sbxready && !busy &&
+            !isReadingSystemIslandSetting && !mgr.dsrunning && !mgr.rcrunning &&
+            !mgr.vfsrunning && !mgr.sbxrunning && !mgr.fileopinprogress && !mgr.rcSafetyLocked &&
+            scenePhase == .active &&
+            UIApplication.shared.applicationState == .active
+    }
+
+    private var surfaceInspectionOptions: some View {
+        DisclosureGroup(EagleLocalization.text(en: "Diagnostics", es: "Diagnóstico")) {
+            VStack(alignment: .leading, spacing: 12) {
+                if offersDockInspection {
+                    Text(EagleLocalization.text(
+                        en: "This check reads the Dock background and its relationship to the icons. It does not change the Dock or request a reload.",
+                        es: "Esta comprobación lee el fondo del Dock y su relación con los iconos. No cambia el Dock ni solicita una recarga."
+                    ))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    Button {
+                        inspectDockBackground()
+                    } label: {
+                        HStack {
+                            if isInspectingDockBackground { ProgressView() }
+                            Text(isInspectingDockBackground
+                                ? EagleLocalization.text(
+                                    en: "Checking Dock background…", es: "Comprobando fondo del Dock…"
+                                )
+                                : EagleLocalization.text(
+                                    en: "Check Dock background", es: "Comprobar fondo del Dock"
+                                ))
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
+                    .buttonStyle(EagleSecondaryButtonStyle())
+                    .disabled(!canInspectDockBackground)
+                    .accessibilityIdentifier("eagle-dock-check-background")
+                    if let dockInspectionStatus {
+                        Text(dockInspectionStatus)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("eagle-dock-background-status")
+                    }
+                }
+                if offersIslandInspection {
+                    Text(EagleLocalization.text(
+                        en: "This check reads the current Island layout. It does not change its appearance or enable a separate pill and circle mode.",
+                        es: "Esta comprobación lee la estructura actual de la Island. No cambia su apariencia ni activa un modo de píldora y círculo separados."
+                    ))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    Button {
+                        inspectIslandCutouts()
+                    } label: {
+                        HStack {
+                            if isInspectingIslandCutouts { ProgressView() }
+                            Text(isInspectingIslandCutouts
+                                ? EagleLocalization.text(
+                                    en: "Checking camera cutouts…", es: "Comprobando recortes de cámara…"
+                                )
+                                : EagleLocalization.text(
+                                    en: "Check camera cutouts", es: "Comprobar recortes de cámara"
+                                ))
+                            .frame(maxWidth: .infinity)
+                        }
+                    }
+                    .buttonStyle(EagleSecondaryButtonStyle())
+                    .disabled(!canInspectIslandCutouts)
+                    .accessibilityIdentifier("eagle-island-check-camera-cutouts")
+                    if mgr.preparedSpringBoardAuraAccess == nil {
+                        Text(EagleLocalization.text(en: "Prepare Eagle first.", es: "Prepara Eagle primero."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if let islandInspectionStatus {
+                        Text(islandInspectionStatus)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("eagle-island-camera-cutouts-status")
+                    }
+                }
+                if mgr.preparedSpringBoardAuraAccess == nil && !offersIslandInspection {
+                    Text(EagleLocalization.text(en: "Prepare Eagle first.", es: "Prepara Eagle primero."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                EaglePrepareReportButton()
+                    .disabled(isInspectingIslandCutouts || isInspectingDockBackground)
+            }
+            .padding(.top, 12)
+        }
+    }
+
+    private func inspectIslandCutouts() {
+        guard canInspectIslandCutouts, let access = mgr.preparedSpringBoardAuraAccess else { return }
+        let requestID = UUID()
+        let operationID = String(requestID.uuidString.prefix(8))
+        let engineIdentifier = mgr.preparedEngineIdentifier
+        let box = EagleSpringBoardAuraAccessBox(access)
+        islandInspectionID = requestID
+        isInspectingIslandCutouts = true
+        dockInspectionStatus = nil
+        islandInspectionStatus = EagleLocalization.text(
+            en: "Checking camera cutouts…", es: "Comprobando recortes de cámara…"
+        )
+        globallogger.log("(eagle.island.cutouts) op=\(operationID) stage=request action=inspect engine=\(engineIdentifier ?? "none")")
+        globallogger.flushToDisk()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let targetPID = EagleAuraStudioAccess.currentSpringBoardPID()
+            let result: Int32 = targetPID > 0 && targetPID != EagleSpringBoardProcessIdentity.busyPID
+                ? box.value.inspectIslandCutouts() : -100
+            let currentPID = EagleAuraStudioAccess.currentSpringBoardPID()
+            let pidStable = targetPID > 0 && targetPID == currentPID
+            globallogger.log("(eagle.island.cutouts) op=\(operationID) stage=result result=\(result) targetPID=\(targetPID) currentPID=\(currentPID) pidStable=\(pidStable) readOnly=1")
+            globallogger.flushToDisk()
+            DispatchQueue.main.async {
+                isInspectingIslandCutouts = false
+                let currentPresentation = islandInspectionID == requestID && scenePhase == .active &&
+                    UIApplication.shared.applicationState == .active
+                let current = currentPresentation &&
+                    mgr.preparedEngineIdentifier == engineIdentifier &&
+                    mgr.hasOffsets && mgr.vfsready && mgr.sbxready &&
+                    mgr.preparedSpringBoardAuraAccess != nil && pidStable
+                islandInspectionID = nil
+                presentIslandInspectionResult(result, current: current, showNotice: currentPresentation)
+            }
+        }
+    }
+
+    private func inspectDockBackground() {
+        guard canInspectDockBackground, let access = mgr.preparedSpringBoardAuraAccess else { return }
+        let requestID = UUID()
+        let operationID = String(requestID.uuidString.prefix(8))
+        let engineIdentifier = mgr.preparedEngineIdentifier
+        let box = EagleSpringBoardAuraAccessBox(access)
+        let styleReader = EagleMobileGestaltAccess.makeGlobalStyleReader(manager: mgr)
+        dockInspectionID = requestID
+        isInspectingDockBackground = true
+        islandInspectionStatus = nil
+        dockInspectionStatus = EagleLocalization.text(
+            en: "Checking Dock background…", es: "Comprobando fondo del Dock…"
+        )
+        globallogger.log("(eagle.dock.background) op=\(operationID) stage=request action=inspect engine=\(engineIdentifier ?? "none")")
+        globallogger.flushToDisk()
+        DispatchQueue.global(qos: .userInitiated).async {
+            // The file reservation ends inside read(), before the native UI session opens.
+            let styleReport = styleReader.read()
+            for line in styleReport.diagnosticLines {
+                globallogger.log("(eagle.dock.background) op=\(operationID) stage=preferences \(line) readOnly=1")
+            }
+            globallogger.flushToDisk()
+            let targetPID = EagleAuraStudioAccess.currentSpringBoardPID()
+            let nativeResult: Int32 = targetPID > 0 && targetPID != EagleSpringBoardProcessIdentity.busyPID
+                ? box.value.inspectDockBackground() : -100
+            let result: Int32 = nativeResult == 0 && !styleReport.isComplete ? 1 : nativeResult
+            let currentPID = EagleAuraStudioAccess.currentSpringBoardPID()
+            let pidStable = targetPID > 0 && targetPID == currentPID
+            globallogger.log("(eagle.dock.background) op=\(operationID) stage=result result=\(result) nativeResult=\(nativeResult) preferencesComplete=\(styleReport.isComplete) targetPID=\(targetPID) currentPID=\(currentPID) pidStable=\(pidStable) readOnly=1")
+            globallogger.flushToDisk()
+            DispatchQueue.main.async {
+                isInspectingDockBackground = false
+                let currentPresentation = dockInspectionID == requestID && scenePhase == .active &&
+                    UIApplication.shared.applicationState == .active
+                let current = currentPresentation &&
+                    mgr.preparedEngineIdentifier == engineIdentifier &&
+                    mgr.hasOffsets && mgr.vfsready && mgr.sbxready &&
+                    mgr.preparedSpringBoardAuraAccess != nil && pidStable
+                dockInspectionID = nil
+                presentDockInspectionResult(result, current: current, showNotice: currentPresentation)
+            }
+        }
+    }
+
+    private func presentDockInspectionResult(_ result: Int32, current: Bool, showNotice: Bool) {
+        let summary: String
+        if current && result == 0 {
+            summary = EagleLocalization.text(
+                en: "Read-only diagnostic completed. The Dock was not changed.",
+                es: "Diagnóstico de solo lectura completado. No se cambió el Dock."
+            )
+        } else if current && result > 0 {
+            summary = EagleLocalization.text(
+                en: "Read-only diagnostic completed with partial data. The Dock was not changed.",
+                es: "Diagnóstico de solo lectura completado con datos parciales. No se cambió el Dock."
+            )
+        } else {
+            summary = EagleLocalization.text(
+                en: "The read-only diagnostic could not be verified. The Dock was not changed.",
+                es: "No se pudo verificar el diagnóstico de solo lectura. No se cambió el Dock."
+            ) + " (\(result))"
+        }
+        let message = summary + "\n" + EagleLocalization.text(
+            en: "Create a new Diagnostic report below, then tap Share.",
+            es: "Crea un nuevo Reporte de diagnóstico debajo y después toca Compartir."
+        )
+        dockInspectionStatus = message
+        guard showNotice else { return }
+        EagleNotifications.shared.show(
+            title: EagleLocalization.text(en: "Dock background diagnostic", es: "Diagnóstico del fondo del Dock"),
+            message: message,
+            kind: current && result >= 0 ? .information : .error
+        )
+    }
+
+    private func presentIslandInspectionResult(_ result: Int32, current: Bool, showNotice: Bool) {
+        let summary: String
+        if current && result == 0 {
+            summary = EagleLocalization.text(
+                en: "Read-only diagnostic completed. The Island was not changed.",
+                es: "Diagnóstico de solo lectura completado. La Island no se cambió."
+            )
+        } else if current && result > 0 {
+            summary = EagleLocalization.text(
+                en: "Read-only diagnostic completed with partial data. The Island was not changed.",
+                es: "Diagnóstico de solo lectura completado con datos parciales. La Island no se cambió."
+            )
+        } else {
+            summary = EagleLocalization.text(
+                en: "The read-only diagnostic could not be verified. The Island was not changed.",
+                es: "No se pudo verificar el diagnóstico de solo lectura. La Island no se cambió."
+            ) + " (\(result))"
+        }
+        let message = summary + "\n" + EagleLocalization.text(
+            en: "Create a new Diagnostic report below, then tap Share.",
+            es: "Crea un nuevo Reporte de diagnóstico debajo y después toca Compartir."
+        )
+        islandInspectionStatus = message
+        guard showNotice else { return }
+        EagleNotifications.shared.show(
+            title: EagleLocalization.text(en: "Camera cutout diagnostic", es: "Diagnóstico de recortes de cámara"),
+            message: message,
+            kind: current && result >= 0 ? .information : .error
+        )
+    }
 
     /// Until Eagle is prepared they show what is on the iPhone, and a tap on them asks to prepare it.
     private var switches: some View {
         VStack(spacing: 0) {
             row(EagleLocalization.text(en: "Hide system Island", es: "Ocultar Island del sistema"),
-                supported: islandSupported,
+                supported: islandControlAvailable,
                 isOn: Binding(get: { islandHidden }, set: { hidden in
-                    guard mgr.sbxready else { return showAccess = true }
-                    updateSystemIslandSuppression(hidden)
-                    EagleHiddenIsland.remember()
-                }))
-                .disabled(
-                    !islandSupported || islandReadFailed || !mgr.sbxready && !canPrepare ||
-                    isReadingSystemIslandSetting || isUpdatingIslandSetting || isUpdatingDockBackground
-                )
+                    requestSystemIslandSuppression(hidden)
+                }), unavailableMessage: islandUnavailableMessage)
+                .disabled(!canToggleSystemIsland)
+
+            if usesLiveBackgrounds, islandControlAvailable {
+                Divider()
+                    .padding(.leading, 18)
+                row(EagleLocalization.text(en: "Separate camera cutouts", es: "Separar recortes de cámara"),
+                    supported: islandControlAvailable,
+                    isOn: Binding(get: { liveBackgroundController.hidden[.island] == true }, set: { hidden in
+                        updateLiveBackgroundVisibility(hidden, surface: .island)
+                    }))
+                    .disabled(busy || isReadingSystemIslandSetting ||
+                        mgr.dsrunning || mgr.rcrunning || mgr.vfsrunning || mgr.sbxrunning ||
+                        mgr.fileopinprogress || scenePhase != .active ||
+                        UIApplication.shared.applicationState != .active)
+            }
 
             Divider()
                 .padding(.leading, 18)
 
             row(EagleLocalization.text(en: "Hide Dock background", es: "Ocultar fondo del Dock"),
                 supported: dockSupported,
-                isOn: Binding(get: { dockHidden }, set: { hidden in
+                isOn: Binding(get: { dockPreviewHidden }, set: { hidden in
                     guard dockAdmission.canStartOperation else { return showAccess = true }
                     updateDockBackgroundVisibility(hidden)
                 }))
@@ -380,7 +782,7 @@ struct HideDockIslandView: View {
                     !dockSupported || (!dockAdmission.requiresPreparedLara && mgr.dsready && !mgr.hasOffsets) ||
                     mgr.dsrunning || mgr.rcrunning ||
                     mgr.vfsrunning || mgr.fileopinprogress || scenePhase != .active ||
-                    isUpdatingIslandSetting || isUpdatingDockBackground
+                    isUpdatingIslandSetting || isUpdatingDockBackground || isInspectingIslandCutouts
                 )
         }
         .background(
@@ -392,15 +794,16 @@ struct HideDockIslandView: View {
         }
     }
 
-    private func row(_ title: String, supported: Bool, isOn: Binding<Bool>) -> some View {
+    private func row(_ title: String, supported: Bool, isOn: Binding<Bool>,
+                     unavailableMessage: String? = nil) -> some View {
         Toggle(isOn: isOn) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.primary)
                 // With neither of them, the bar says it once.
-                if !supported, islandSupported || dockSupported {
-                    Text(EagleLocalization.text(en: "Unavailable on this device", es: "No disponible en este dispositivo"))
+                if !supported, unavailableMessage != nil || islandControlAvailable || dockSupported {
+                    Text(unavailableMessage ?? EagleLocalization.text(en: "Unavailable on this device", es: "No disponible en este dispositivo"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -412,7 +815,11 @@ struct HideDockIslandView: View {
     }
 
     private func updateDockBackgroundVisibility(_ enabled: Bool) {
-        guard !isUpdatingIslandSetting, !isUpdatingDockBackground else { return }
+        guard !busy else { return }
+        if usesLiveBackgrounds {
+            updateLiveBackgroundVisibility(enabled, surface: .dock)
+            return
+        }
         guard dockAdmission.canStartOperation else {
             notice = HideSurfacesNotice(message: EagleLocalization.text(
                 en: "Prepare Eagle access before changing the Dock background.",
@@ -421,6 +828,8 @@ struct HideDockIslandView: View {
             return
         }
 
+        islandInspectionStatus = nil
+        dockInspectionStatus = nil
         isUpdatingDockBackground = true
         Task { @MainActor in
             let result = await EagleDockBackgroundController.shared.setHidden(enabled)
@@ -437,48 +846,124 @@ struct HideDockIslandView: View {
     }
 
     private func reconcileDockBackgroundState() {
-        dockBackgroundController.reconcileProcessIdentity()
+        if usesLiveBackgrounds {
+            guard !mgr.fileopinprogress, !mgr.dsrunning, !mgr.rcrunning,
+                  !mgr.vfsrunning, !mgr.sbxrunning else { return }
+            liveBackgroundController.reconcile()
+            guard liveBackgroundReady, !busy, scenePhase == .active,
+                  UIApplication.shared.applicationState == .active else {
+                liveReconciliationID = nil
+                return
+            }
+            let requestID = UUID()
+            liveReconciliationID = requestID
+            let revision = liveBackgroundController.stateRevision
+            let engineIdentifier = mgr.preparedEngineIdentifier
+            let generation = mgr.fileBrowserReadSnapshot().nativeReservation?.generation
+            DispatchQueue.global(qos: .userInitiated).async {
+                // Process identity only; this does not open a renderer session.
+                let pid = EagleAuraStudioAccess.currentSpringBoardPID()
+                DispatchQueue.main.async {
+                    guard liveReconciliationID == requestID,
+                          revision == liveBackgroundController.stateRevision,
+                          engineIdentifier == mgr.preparedEngineIdentifier,
+                          let generation,
+                          generation == mgr.fileBrowserReadSnapshot().nativeReservation?.generation,
+                          liveBackgroundReady, !busy, !mgr.fileopinprogress,
+                          !mgr.dsrunning, !mgr.rcrunning, !mgr.vfsrunning, !mgr.sbxrunning,
+                          scenePhase == .active,
+                          UIApplication.shared.applicationState == .active else { return }
+                    liveReconciliationID = nil
+                    liveBackgroundController.reconcile(knownPID: pid)
+                }
+            }
+        } else {
+            dockBackgroundController.reconcileProcessIdentity()
+        }
+    }
+
+    private func updateLiveBackgroundVisibility(
+        _ enabled: Bool, surface: EagleNativeBackgroundController.Surface
+    ) {
+        guard !busy, scenePhase == .active,
+              UIApplication.shared.applicationState == .active else { return }
+        // Island restoration refuses known absent hardware and Simulator. An
+        // unknown model may recover only through its owned native receipt.
+        guard surface != .island || islandRestoreHardwareAllowed else { return }
+        guard !enabled || (surface == .dock ? dockSupported : islandControlAvailable) else { return }
+        guard liveBackgroundReady else { showAccess = true; return }
+        islandInspectionStatus = nil
+        dockInspectionStatus = nil
+        if surface == .dock { isUpdatingDockBackground = true }
+        else { isUpdatingLiveIsland = true }
+        let ownerID = liveBackgroundOwnerID
+        let requestID = UUID()
+        liveBackgroundRequestID = requestID
+        Task { @MainActor in
+            guard ownerID == liveBackgroundOwnerID, liveBackgroundRequestID == requestID,
+                  scenePhase == .active, UIApplication.shared.applicationState == .active else {
+                finishLiveBackgroundRequest(requestID, surface: surface)
+                return
+            }
+            let result = await liveBackgroundController.setHidden(enabled, for: surface, ownerID: ownerID)
+            let currentRequest = liveBackgroundRequestID == requestID
+            finishLiveBackgroundRequest(requestID, surface: surface)
+            guard currentRequest, result.shouldNotify, ownerID == liveBackgroundOwnerID,
+                  scenePhase == .active, UIApplication.shared.applicationState == .active else { return }
+            EagleNotifications.shared.result(result.succeeded,
+                title: EagleLocalization.text(en: "System background", es: "Fondo del sistema"),
+                message: result.message)
+        }
+    }
+
+    private func finishLiveBackgroundRequest(
+        _ requestID: UUID, surface: EagleNativeBackgroundController.Surface
+    ) {
+        guard liveBackgroundRequestID == requestID else { return }
+        liveBackgroundRequestID = nil
+        if surface == .dock { isUpdatingDockBackground = false }
+        else { isUpdatingLiveIsland = false }
+    }
+
+    private func invalidateLiveBackgroundPresentation() {
+        let previousOwner = liveBackgroundOwnerID
+        liveBackgroundOwnerID = UUID()
+        liveBackgroundController.cancelPendingWork(ownerID: previousOwner)
+        // A queued old task must not start after leaving this presentation or
+        // clear flags belonging to a newer request when it eventually runs.
+        if liveBackgroundRequestID != nil {
+            liveBackgroundRequestID = nil
+            isUpdatingDockBackground = false
+            isUpdatingLiveIsland = false
+        }
     }
 
     private func readSystemIslandSetting() {
         islandReadFailed = false
+        let operationID = String(UUID().uuidString.prefix(8))
         guard mgr.sbxready else {
-            systemIslandSuppressed = false
-            return
-        }
-        // Eagle treats an absent SpringBoard preferences domain as the
-        // setting's normal default (`false`). Some devices have never created
-        // this plist, so opening this screen must not show an error alert.
-        guard FileManager.default.fileExists(
-            atPath: springBoardPreferencesPath
-        ) else {
-            systemIslandSuppressed = false
+            logIslandSuppression("status.read.skipped", operationID: operationID,
+                detail: "known=false value=unknown reason=sandbox-not-ready storedPreferenceOnly=1")
             return
         }
         isReadingSystemIslandSetting = true
         defer { isReadingSystemIslandSetting = false }
-        let result = mgr.getplistvalue(
-            path: springBoardPreferencesPath,
-            key: suppressSystemIslandKey
+        let result = EagleMobileGestaltAccess.legacy(manager: mgr).readIslandSuppression(
+            path: springBoardPreferencesPath
         )
-        guard result.ok else {
-            systemIslandSuppressed = false
-            if !result.message.hasPrefix("key ") {
-                islandReadFailed = true
-                notice = HideSurfacesNotice(message: result.message)
-            }
-            return
-        }
-        guard let value = plistBoolean(result.value) else {
+        let known = result.ok && result.value != nil
+        let observedValue = known ? result.value.map { $0 ? "true" : "false" } ?? "unknown" : "unknown"
+        logIslandSuppression("status.read", operationID: operationID,
+            detail: "known=\(known) value=\(observedValue) storedPreferenceOnly=1")
+        guard result.ok, let value = result.value else {
+            // An inaccessible file is not evidence that the setting is OFF.
+            // Keep the last known state and allow an explicit status retry.
             islandReadFailed = true
-            systemIslandSuppressed = false
-            notice = HideSurfacesNotice(message: EagleLocalization.text(
-                en: "Could not read \(suppressSystemIslandKey) as a Boolean value.",
-                es: "No se pudo leer \(suppressSystemIslandKey) como un valor booleano."
-            ))
+            notice = HideSurfacesNotice(message: result.message)
             return
         }
         systemIslandSuppressed = value
+        EagleHiddenIsland.save(value)
     }
 
     private func updateSystemIslandSuppression(_ enabled: Bool) {
@@ -502,71 +987,25 @@ struct HideDockIslandView: View {
             ))
             return
         }
-        if !enabled,
-           !FileManager.default.fileExists(atPath: springBoardPreferencesPath) {
-            // Missing domain already means the original system behavior. Do
-            // not create an empty protected plist merely to switch it off.
-            systemIslandSuppressed = false
-            logIslandSuppression("already-default", operationID: operationID, detail: "preferences-absent")
-            return
-        }
-        let previousValue = systemIslandSuppressed
-        // Snapshot the stored value (including an absent key) before writing.
-        let original = mgr.getplistvalue(path: springBoardPreferencesPath, key: suppressSystemIslandKey)
-        guard original.ok || original.message.hasPrefix("key ") ||
-                !FileManager.default.fileExists(atPath: springBoardPreferencesPath) else {
-            islandReadFailed = true
-            logIslandSuppression("read.failed", operationID: operationID, detail: original.message)
-            notice = HideSurfacesNotice(message: original.message)
-            return
-        }
-        guard original.value == nil || plistBoolean(original.value) != nil else {
-            islandReadFailed = true
-            logIslandSuppression("read.failed", operationID: operationID, detail: "stored-value-not-boolean")
-            notice = HideSurfacesNotice(message: EagleLocalization.text(
-                en: "The stored Island setting is invalid. Nothing changed.",
-                es: "El ajuste guardado de Island no es válido. Nada cambió."))
-            return
-        }
-        let result = mgr.setplistvalue(
-            path: springBoardPreferencesPath,
-            key: (suppressSystemIslandKey, enabled ? true : nil),
-            force: true
-        )
+        islandInspectionStatus = nil
+        dockInspectionStatus = nil
+        // Preserve the entire plist, so a torn write can be rolled back even
+        // when the damaged document can no longer be parsed to edit one key.
+        let access = EagleMobileGestaltAccess.legacy(manager: mgr)
+        let result = access.setVerifiedIslandSuppression(
+            path: springBoardPreferencesPath, enabled: enabled)
         logIslandSuppression("write.returned", operationID: operationID,
             detail: "ok=\(result.ok) detail=\(result.message)")
-        let verification = mgr.getplistvalue(
-            path: springBoardPreferencesPath,
-            key: suppressSystemIslandKey
-        )
-        let verified: Bool
-        if verification.ok, let storedValue = plistBoolean(verification.value) {
-            verified = storedValue == enabled
-        } else {
-            verified = !enabled &&
-                (!FileManager.default.fileExists(atPath: springBoardPreferencesPath) ||
-                 (verification.value == nil && verification.message.hasPrefix("key ")))
-        }
-        guard result.ok && verified else {
-            let rollback = mgr.setplistvalue(path: springBoardPreferencesPath,
-                key: (suppressSystemIslandKey, original.value), force: true)
-            let restored = mgr.getplistvalue(path: springBoardPreferencesPath, key: suppressSystemIslandKey)
-            let rollbackVerified = rollback.ok && (original.value == nil
-                ? (!restored.ok && restored.message.hasPrefix("key "))
-                : (restored.ok && plistBoolean(restored.value) == plistBoolean(original.value)))
-            islandReadFailed = !rollbackVerified
-            systemIslandSuppressed = previousValue
-            logIslandSuppression("rollback", operationID: operationID,
-                detail: "writeOK=\(result.ok) readbackVerified=\(verified) restored=\(rollbackVerified)")
-            notice = HideSurfacesNotice(message: rollbackVerified
-                ? EagleLocalization.text(en: "The change failed. The previous setting was restored.",
-                               es: "El cambio falló. Se restauró el ajuste anterior.")
-                : EagleLocalization.text(en: "The Island setting could not be verified. Retry its status before another change.",
-                               es: "No se pudo verificar el ajuste de Island. Reintenta su estado antes de otro cambio."))
+        guard result.ok else {
+            readSystemIslandSetting()
+            logIslandSuppression("preference.failed", operationID: operationID,
+                detail: "readbackValid=\(!islandReadFailed) detail=\(result.message)")
+            notice = HideSurfacesNotice(message: result.message)
             return
         }
 
         systemIslandSuppressed = enabled
+        EagleHiddenIsland.save(enabled)
         logIslandSuppression("preference.verified", operationID: operationID,
             detail: "enabled=\(enabled) visibleEffect=unverified")
         let message = EagleSystemIslandSuppressionNotice.text(
@@ -581,7 +1020,8 @@ struct HideDockIslandView: View {
 
     private func logIslandSuppression(_ stage: String, operationID: String, detail: String) {
         globallogger.log("(eagle.island.suppression) op=\(operationID) stage=\(stage) \(String(detail.prefix(512)))")
-        globallogger.flushToDisk()
+        // Only changes have to survive a restart; waiting for the disk would hold the screen as it comes in.
+        if !stage.hasPrefix("status.read") { globallogger.flushToDisk() }
     }
 
     private func plistBoolean(_ value: Any?) -> Bool? {

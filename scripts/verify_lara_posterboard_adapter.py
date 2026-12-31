@@ -20,6 +20,11 @@ assert "EagleKamuiBridge" not in core
 HARNESS = r'''
 import Foundation
 
+nonisolated final class EaglePrepareDiagnosticBridge: @unchecked Sendable {
+    static let shared = EaglePrepareDiagnosticBridge()
+    func log(_ message: String) { _ = message }
+}
+
 @MainActor final class EagleAccessManager {
     static let shared = EagleAccessManager()
     var preparedEngineIdentifier: String? = "lara"

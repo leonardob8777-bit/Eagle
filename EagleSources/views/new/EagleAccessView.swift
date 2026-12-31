@@ -13,17 +13,21 @@ enum EagleAccessState: Equatable {
 struct EagleAccessView: View {
     @ObservedObject private var mgr = EagleAccessManager.shared
     @ObservedObject private var laraProbe = EagleLaraKernelProbe.shared
+    @ObservedObject private var prepareAvailability = EaglePrepareAvailability.shared
     @Environment(\.colorScheme) private var colorScheme
     @State private var state: EagleAccessState = .idle
+    @State private var prepareRequest = EaglePrepareRequestState()
 #if EAGLE_A18_PREPARE_LAB
     @State private var labAttemptLocked = false
 #endif
 
     let compact: Bool
+    let autoStartRequest: UUID?
     let onReady: (() -> Void)?
 
-    init(compact: Bool = false, onReady: (() -> Void)? = nil) {
+    init(compact: Bool = false, autoStartRequest: UUID? = nil, onReady: (() -> Void)? = nil) {
         self.compact = compact
+        self.autoStartRequest = autoStartRequest
         self.onReady = onReady
     }
 
@@ -66,7 +70,20 @@ struct EagleAccessView: View {
         .animation(.spring(response: 0.5, dampingFraction: 0.88), value: showReady)
         .animation(.spring(response: 0.45, dampingFraction: 0.86), value: collapsing)
         .animation(.spring(response: 0.42, dampingFraction: 0.82), value: phaseKey)
-        .onAppear { showReady = mgr.sbxready }
+        .onAppear {
+            prepareRequest.appear()
+            showReady = mgr.sbxready
+        }
+        .onDisappear { prepareRequest.disappear() }
+        .task(id: autoStartRequest) {
+            guard !Task.isCancelled else { return }
+            prepareRequest.appear()
+            if let autoStartRequest {
+                await requestPrepare(autoStart: autoStartRequest)
+            } else {
+                _ = await prepareAvailability.refreshIfNeeded()
+            }
+        }
         .onChange(of: mgr.sbxready) { ready in
             ready ? playFinish() : resetFinish()
         }
@@ -115,7 +132,32 @@ struct EagleAccessView: View {
                 }
             }
         }
+        Task { await requestPrepare() }
+    }
+
+    private func requestPrepare(autoStart: UUID? = nil) async {
+        guard !isdebugged(), let token = prepareRequest.begin(
+            autoStart: autoStart, busy: isBusy, ready: mgr.sbxready
+        ) else { return }
+        defer { prepareRequest.finish(token) }
+        _ = await prepareAvailability.refreshIfNeeded(retry: prepareAvailability.canRetryMetadata)
+        guard !Task.isCancelled, prepareRequest.isCurrent(token), !isBusy else { return }
+        if mgr.sbxready {
+            onReady?()
+            return
+        }
+        guard canAttemptPrepare else {
+            state = .failed(EagleLocalization.text(
+                en: "Compatibility could not be validated. Retry compatibility or share a Prepare report.",
+                es: "No se pudo validar la compatibilidad. Reintenta la compatibilidad o comparte un reporte de Preparar."
+            ))
+            return
+        }
         prepare()
+    }
+
+    private var requestLoading: Bool {
+        prepareRequest.isPending || prepareAvailability.isChecking
     }
 
     /// Full: the icon unlocks and throws a ring of light, then the button melts away and the same
@@ -158,7 +200,7 @@ struct EagleAccessView: View {
     private var displayProgress: Double? {
         if finishingVisual { return 1 }
         if case .preparing(_, let progress) = state { return progress.map { min(max($0, 0), 1) } }
-        return isBusy ? nil : 0
+        return isBusy || requestLoading ? nil : 0
     }
 
     /// Changes whenever the card's content changes, to animate those changes as one.
@@ -167,7 +209,7 @@ struct EagleAccessView: View {
         switch state {
         case .preparing(let message, let progress): return "preparing|\(message)|\(progress == nil)"
         case .failed: return "failed"
-        default: return isBusy ? "busy" : "idle"
+        default: return isBusy || requestLoading ? "busy" : "idle"
         }
     }
 
@@ -191,7 +233,7 @@ struct EagleAccessView: View {
         let progress = displayProgress
         return VStack(alignment: .leading, spacing: compact ? 12 : 16) {
             HStack(spacing: 12) {
-                EagleAccessTile(busy: isBusy && !finishing, finishing: finishing, burst: ringBurst,
+                EagleAccessTile(busy: (isBusy || requestLoading) && !finishing, finishing: finishing, burst: ringBurst,
                                 level: progress ?? 0.06, kick: kick)
                     .matchedGeometryEffect(id: "tile", in: cardSpace)
 
@@ -206,7 +248,7 @@ struct EagleAccessView: View {
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(.green)
                         .transition(.scale(scale: 0.3).combined(with: .opacity))
-                } else if isBusy {
+                } else if isBusy || requestLoading {
                     EagleMarkSpinner(size: 24)
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
@@ -268,7 +310,7 @@ struct EagleAccessView: View {
                     EaglePrepareButtonLabel(
                         title: finishing ? EagleLocalization.text(en: "Ready", es: "Listo") : buttonTitle,
                         progress: progress,
-                        busy: isBusy && !finishing,
+                        busy: (isBusy || requestLoading) && !finishing,
                         finishing: finishing,
                         rippleOrigin: rippleOrigin,
                         rippleKey: rippleKey)
@@ -277,10 +319,11 @@ struct EagleAccessView: View {
                 .eagleTouchAnchor(prepareTouch)
                 .allowsHitTesting(!finishing)
 #if EAGLE_A18_PREPARE_LAB
-                .disabled(isBusy || isKernelStageReady || labAttemptLocked || !canAttemptPrepare || isdebugged())
+                .disabled(isBusy || isKernelStageReady || labAttemptLocked || !canRequestPrepare || isdebugged())
 #else
-                .disabled(isBusy || !canAttemptPrepare || isdebugged())
+                .disabled(isBusy || !canRequestPrepare || isdebugged())
 #endif
+                .disabled(prepareRequest.isPending)
                 .transition(.asymmetric(insertion: .opacity,
                                         removal: .opacity.combined(with: .scale(scale: 0.92, anchor: .top))))
             }
@@ -320,6 +363,10 @@ struct EagleAccessView: View {
 #endif
     }
 
+    private var canRequestPrepare: Bool {
+        canAttemptPrepare || prepareAvailability.canRequestPrepare
+    }
+
 #if EAGLE_A18_PREPARE_LAB
     private var isKernelStageReady: Bool {
         if case .kernelStageReady = state { return true }
@@ -328,8 +375,14 @@ struct EagleAccessView: View {
 #endif
 
     private var buttonTitle: String {
+        if prepareAvailability.isChecking {
+            return EagleLocalization.text(en: "Checking compatibility…", es: "Comprobando compatibilidad…")
+        }
+        if !canAttemptPrepare, prepareAvailability.canRetryMetadata {
+            return EagleLocalization.text(en: "Retry compatibility", es: "Reintentar compatibilidad")
+        }
         if laraProbe.running {
-            return EagleLocalization.text(en: "Checking lara…", es: "Comprobando lara…")
+            return EagleLocalization.text(en: "Preparing…", es: "Preparando…")
         }
         if isBusy { return EagleLocalization.text(en: "Preparing…", es: "Preparando…") }
         if isdebugged() { return EagleLocalization.text(en: "Disconnect Xcode", es: "Desconecta Xcode") }
@@ -726,7 +779,7 @@ struct EagleAccessView: View {
         mgr.sbxescape(cacheReservation: cacheReservation) { success in
             if success {
                 state = .ready
-                onReady?()
+                if prepareRequest.isActive { onReady?() }
             } else {
                 state = .failed(EagleLocalization.text(
                     en: "Temporary access could not be started.",

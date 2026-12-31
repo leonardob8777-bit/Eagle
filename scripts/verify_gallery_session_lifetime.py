@@ -62,6 +62,8 @@ final class Manager: EagleRemoteCallExclusiveHost {
     var rcSafetyLocked = false
     var rcNativeCallLabel: String? { remoteSessions.nativeCallLabel }
     var rcLastError: String?
+    var preparedBackendAvailable = true
+    func requirePreparedRemoteCallBackend() -> Bool { preparedBackendAvailable }
     func logmsg(_ text: String) {}
 '''
 common += method(manager_source, 'private var remoteCallAdmission:') + '\n'
@@ -105,6 +107,10 @@ tests = r'''
         let old = RemoteCall(); old.destroyed = true
         precondition(!executor.run(old) && old.reads == 0)
         precondition(!executor.run(nil) && !manager.rcNativeCallInFlight)
+        manager.preparedBackendAvailable = false
+        let unavailableReads = candidate.reads
+        precondition(!executor.run(candidate) && candidate.reads == unavailableReads)
+        manager.preparedBackendAvailable = true
         for _ in 0..<100 {
             precondition(executor.run(candidate))
             precondition(!manager.rcNativeCallInFlight && !manager.rcrunning)

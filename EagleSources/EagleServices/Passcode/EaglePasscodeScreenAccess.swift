@@ -29,6 +29,7 @@ final class EaglePasscodeScreenAccess: ObservableObject {
 #endif
     private let capability: EaglePasscodeCapability
     private let log: (String) -> Void
+    private let reloadVisualInterface: (@MainActor (String) -> Void)?
     private let usesSharedManager: Bool
 
     var themeManager: EaglePasscodeThemeManager {
@@ -70,6 +71,7 @@ final class EaglePasscodeScreenAccess: ObservableObject {
         capability: EaglePasscodeCapability,
         originalThemeManager: EaglePasscodeThemeManager,
         usesSharedManager: Bool,
+        reloadVisualInterface: (@MainActor (String) -> Void)? = nil,
         log: @escaping (String) -> Void
     ) {
         self.objectWillChange = objectWillChange
@@ -80,10 +82,21 @@ final class EaglePasscodeScreenAccess: ObservableObject {
 #endif
         self.usesSharedManager = usesSharedManager
         self.log = log
+        self.reloadVisualInterface = reloadVisualInterface
     }
 
     func record(_ message: String) {
         log(message)
+    }
+
+    var canReloadVisualInterface: Bool { reloadVisualInterface != nil }
+
+    @MainActor
+    func requestVisualReload(operationID: String) -> Bool {
+        guard isReady, !EaglePasscodeOperationGate.shared.isBusy,
+              !themeManager.isApplying, let reloadVisualInterface else { return false }
+        reloadVisualInterface(operationID)
+        return true
     }
 
     static func legacy(manager: EagleAccessManager) -> EaglePasscodeScreenAccess {
@@ -98,6 +111,11 @@ final class EaglePasscodeScreenAccess: ObservableObject {
             capability: capability,
             originalThemeManager: originalThemeManager,
             usesSharedManager: manager === EagleAccessManager.shared,
+            reloadVisualInterface: { operationID in
+                globallogger.log("(eagle.passcode.visual) op=\(operationID) stage=reload.request action=present-respring-menu visibleEffect=unverified")
+                globallogger.flushToDisk()
+                manager.respring()
+            },
             log: { manager.logmsg($0) }
         )
     }

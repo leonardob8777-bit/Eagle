@@ -167,6 +167,26 @@ struct EagleGalleryLayout<Stage: View, Filters: View, Wall: View>: View {
     }
 }
 
+/// Previous or next with a sideways swipe over the chosen artwork. From iOS 26 on a swipe anywhere also goes
+/// back, and the same finger did both: there the screen waits for this one. From its edge it still goes back.
+struct EagleStageSwipe: ViewModifier {
+    let step: (Int) -> Void
+    private let least: CGFloat = 27
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.gesture(EagleSidewaysPan(hasBefore: true, hasAfter: true) { _ in } ended: { way in
+                if let way, abs(way) >= least { step(way < 0 ? 1 : -1) }
+            })
+        } else {
+            content.simultaneousGesture(DragGesture(minimumDistance: least).onEnded { drag in
+                guard abs(drag.translation.width) > abs(drag.translation.height) else { return }
+                step(drag.translation.width < 0 ? 1 : -1)
+            })
+        }
+    }
+}
+
 /// The chosen artwork: its preview, its name and its own settings. A tap on the wall always shows here.
 struct EagleGalleryStage<Preview: View, Like: View, Adjustments: View>: View {
     /// Lower on the smaller screens, where the wall needs the room.

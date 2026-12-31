@@ -260,45 +260,62 @@ private enum EagleHomeIconReader {
 extension View {
     /// Prepare on a sheet of its own, for a screen whose bar only has its button.
     func eaglePrepareSheet(isPresented: Binding<Bool>) -> some View {
-        sheet(isPresented: isPresented) { EaglePrepareSheet() }
+        modifier(EaglePrepareSheetPresenter(isPresented: isPresented))
+    }
+}
+
+private struct EaglePrepareSheetPresenter: ViewModifier {
+    @Binding var isPresented: Bool
+    @State private var requestID = UUID()
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: $isPresented, onDismiss: { requestID = UUID() }) {
+            EaglePrepareSheet(requestID: requestID).id(requestID)
+        }
     }
 }
 
 private struct EaglePrepareSheet: View {
+    let requestID: UUID
     @ObservedObject private var access = EagleAccessManager.shared
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            ScrollView { EagleAccessView(compact: true) { dismiss() }.padding(20) }
+            ScrollView { EagleAccessView(compact: true, autoStartRequest: requestID) { dismiss() }.padding(20) }
                 .eagleScreenBackdrop()
                 .navigationTitle(EagleLocalization.text(en: "Prepare Eagle", es: "Preparar Eagle"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button(EagleLocalization.text(en: "Done", es: "Listo")) { dismiss() }
-                            .disabled(access.dsrunning)
+                            .disabled(access.dsrunning || access.vfsrunning || access.sbxrunning)
                     }
                 }
         }
         // How it goes, and what went wrong, is only told here.
-        .interactiveDismissDisabled(access.dsrunning)
+        .interactiveDismissDisabled(access.dsrunning || access.vfsrunning || access.sbxrunning)
     }
 }
 
 /// The bar's button until Eagle is prepared or, where it cannot be, what this iPhone allows.
 struct EaglePrepareBarButton: View {
     @Binding var showsPrepare: Bool
+    @ObservedObject private var prepareAvailability = EaglePrepareAvailability.shared
 
     var body: some View {
-        let supported = eagleSupportAssessment().allowsPrepare
+        let supported = prepareAvailability.presentation.canAttemptPrepare
         Button { showsPrepare = true } label: {
-            Text(supported
-                ? EagleLocalization.text(en: "Prepare Eagle", es: "Preparar Eagle")
-                : EagleLocalization.text(en: "Preview only on this iOS", es: "Solo vista previa en este iOS"))
+            Text(prepareAvailability.isChecking
+                ? EagleLocalization.text(en: "Checking compatibility…", es: "Comprobando compatibilidad…")
+                : supported
+                    ? EagleLocalization.text(en: "Prepare Eagle", es: "Preparar Eagle")
+                    : prepareAvailability.canRetryMetadata
+                        ? EagleLocalization.text(en: "Retry compatibility", es: "Reintentar compatibilidad")
+                        : EagleLocalization.text(en: "Preview only on this iOS", es: "Solo vista previa en este iOS"))
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(EagleApplyButtonStyle())
-        .disabled(!supported)
+        .disabled(!prepareAvailability.canRequestPrepare)
     }
 }

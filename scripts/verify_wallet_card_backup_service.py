@@ -41,8 +41,13 @@ restore = current.split("    private func restoreimg(", 1)[1].split("    private
 assert restore.index("guard backupService.backupExists(path: backuppath) else") < restore.index("fileAccess.writePreferLocal(")
 hotd0g_restore = current.split("    private func restoreHotd0gArtwork(", 1)[1].split("    private func ", 1)[0]
 assert "case .missingBackup:" in hotd0g_restore and "worker.restoreArtwork()" in hotd0g_restore
-assert "backup: access.backupPath(for: card.imgpath)" in current
-assert "access.backupPath(for: passjsonpath(for: card))" in current
+assert "backup: backupPath(for: card.imgpath)" in current
+assert "backupPath(for: passjsonpath(for: card))" in current
+assert "(activeMutationContext ?? cardsContext)?.backupPath(for: target)" in current
+for action in (image_apply, json_apply, restore):
+    assert "activeMutationContext = context" in action
+    assert "defer { activeMutationContext = previousContext }" in action
+assert "EagleHotd0gWalletCardProvider.worker(context: context, card: card)" in hotd0g_restore
 assert "guard backupService.backupExists(path: backuppath) else" in current
 assert "backupService.backupExists(path: passjsonbackuppath(for: card))" in current
 assert "guard backupService.backupExists(path: backup) else" in current

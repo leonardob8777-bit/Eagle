@@ -4,7 +4,7 @@ import Foundation
 /// generation-bound native callbacks, never a live reference to the manager.
 nonisolated struct EagleLaraPosterBoardAccess: EaglePosterBoardAccess {
     let identifier = "lara"
-    let sourceCommit = "eagle-owned-lara-posterboard-v1"
+    let sourceCommit = "eagle-owned-lara-posterboard-v2"
     let maximumDescriptorsPerInstall = 64
     private let store: EagleLaraPosterBoardStore
     private let machine: String
@@ -46,7 +46,8 @@ nonisolated struct EagleLaraPosterBoardAccess: EaglePosterBoardAccess {
         }
         let store = EagleLaraPosterBoardStore(
             root: support.appendingPathComponent("EagleLaraPosterBoard", isDirectory: true),
-            containers: containers, machine: machine, build: build, session: session
+            containers: containers, machine: machine, build: build, session: session,
+            diagnostic: { EaglePrepareDiagnosticBridge.shared.log($0) }
         )
         return EagleLaraPosterBoardAccess(store: store, machine: machine, build: build,
             version: ProcessInfo.processInfo.operatingSystemVersionString, containers: containers)

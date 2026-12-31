@@ -1,5 +1,6 @@
 import Foundation
 import CoreImage
+import CoreFoundation
 
 /// Same material-recipe transformation as the public release, with durable
 /// originals and verified, reversible writes. No SpringBoard RemoteCall.
@@ -35,17 +36,50 @@ nonisolated struct EagleDockRecipes {
         }
         return value
     }
+    private static func number(_ value: Any?) -> Double? {
+        guard let value = value as? NSNumber,
+              CFGetTypeID(value) != CFBooleanGetTypeID(), value.doubleValue.isFinite else { return nil }
+        return value.doubleValue
+    }
+    /// This is the material-filtering role used by the admitted Dock recipes.
+    /// A dictionary called baseMaterial alone does not identify that schema.
+    private static func filtering(_ root: [String: Any]) throws -> [String: Any] {
+        guard let material = root["baseMaterial"] as? [String: Any],
+              let filtering = material["materialFiltering"] as? [String: Any],
+              let blur = number(filtering["blurRadius"]), blur >= 0 else {
+            throw fail("Unsupported Dock material-filtering schema; files were not changed")
+        }
+        return filtering
+    }
+    private static func isTransparent(_ data: Data) throws -> Bool {
+        let values = try filtering(plist(data))
+        guard number(values["blurRadius"]) == 0,
+              let tint = values["tinting"] as? [String: Any],
+              number(tint["tintAlpha"]) == 0,
+              let color = tint["tintColor"] as? [String: Any] else { return false }
+        return number(color["alpha"]) == 0
+    }
     static func transparent(_ original: Data) throws -> Data {
         let value = try plist(original)
+        _ = try filtering(value)
         let updated = ColorSwapManager.setColor(list: value, color: CIColor(red: 0, green: 0, blue: 0, alpha: 0), blur: 0)
         let output = try addEmptyData(matchingSize: original.count, to: updated)
         guard output.count == original.count else { throw fail("Dock recipe size mismatch") }
-        _ = try plist(output)
+        guard try isTransparent(output) else { throw fail("Dock transparency transformation could not be verified") }
         return output
     }
     static func equivalent(_ lhs: Data, _ rhs: Data) throws -> Bool {
         var a = try plist(lhs), b = try plist(rhs)
         a.removeValue(forKey: "MdC"); b.removeValue(forKey: "MdC")
+        return NSDictionary(dictionary: a).isEqual(to: b)
+    }
+    /// Visual classification must not use serializer/version changes as
+    /// evidence of opacity. Legacy-backup matching stays stricter above.
+    static func visuallyEquivalent(_ lhs: Data, _ rhs: Data) throws -> Bool {
+        var a = try plist(lhs), b = try plist(rhs)
+        for metadata in ["MdC", "materialSettingsVersion", "visualStyleSetVersion"] {
+            a.removeValue(forKey: metadata); b.removeValue(forKey: metadata)
+        }
         return NSDictionary(dictionary: a).isEqual(to: b)
     }
     func load() throws -> Snapshot? {
@@ -58,7 +92,8 @@ nonisolated struct EagleDockRecipes {
             _ = try Self.plist(entry.original); _ = try Self.plist(entry.transparent)
             guard !entry.original.isEmpty, entry.original.count == entry.transparent.count,
                   try Self.equivalent(Self.transparent(entry.original), entry.transparent),
-                  try !Self.equivalent(entry.original, entry.transparent) else {
+                  try !Self.isTransparent(entry.original),
+                  try !Self.visuallyEquivalent(entry.original, entry.transparent) else {
                 throw Self.fail("Invalid original Dock backup")
             }
         }
@@ -69,7 +104,7 @@ nonisolated struct EagleDockRecipes {
         let bytes = try current()
         guard let snapshot = try load() else {
             for data in bytes {
-                if try Self.equivalent(data, Self.transparent(data)) { return .mixed }
+                if try Self.isTransparent(data) { return .mixed }
             }
             return .original
         }
@@ -93,7 +128,7 @@ nonisolated struct EagleDockRecipes {
                 original = saved
             } else { original = bytes[index] }
             let hidden = try Self.transparent(original)
-            guard try !Self.equivalent(original, hidden) else {
+            guard try !Self.isTransparent(original), try !Self.visuallyEquivalent(original, hidden) else {
                 throw Self.fail("Original Dock backup is missing; current file is already transparent")
             }
             entries.append(Entry(name: name, original: original, transparent: hidden))
@@ -140,11 +175,17 @@ nonisolated struct EagleDockRecipes {
             }
             guard try current() == desired else { throw Self.fail("Final Dock verification failed") }
         } catch {
-            var recovered = true
             for i in attempted.reversed() {
                 let path = directory.appendingPathComponent(Self.names[i])
-                let sent = write(path.path, before[i])
-                recovered = sent && (try? Self.read(path)) == before[i] && recovered
+                // An acknowledgement may be false after the bytes were restored.
+                // Attempt every compensation before deciding from final readback.
+                _ = write(path.path, before[i])
+            }
+            var recovered = true
+            for i in Self.names.indices {
+                let path = directory.appendingPathComponent(Self.names[i])
+                let restored = (try? Self.read(path)) == before[i]
+                if !restored { recovered = false }
             }
             if !recovered { throw Self.fail("Dock recovery was incomplete. Original backups are preserved; use Restore Dock.") }
             throw error

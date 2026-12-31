@@ -4,6 +4,7 @@ import Combine
 import AVFoundation
 
 struct EagleBeta10WelcomeView: View {
+    @ObservedObject private var prepareAvailability = EaglePrepareAvailability.shared
     @State private var showingTelegram = false
     let onContinue: () -> Void
     /// Called as the welcome starts dissolving, so the host can settle the app underneath.
@@ -12,8 +13,8 @@ struct EagleBeta10WelcomeView: View {
     @AppStorage(EagleLanguage.storageKey) private var language = EagleLanguage.english
     private let colorScheme: ColorScheme = .dark
 
-    private var support: EagleSupportAssessment {
-        eagleSupportAssessment()
+    private var preparePresentation: EaglePreparePresentation {
+        prepareAvailability.presentation
     }
 
     private var deviceName: String {
@@ -82,16 +83,19 @@ struct EagleBeta10WelcomeView: View {
                     // the base dims the background halfway through. When it is the scene's own background it
                     // simply fades in; when the background really changes (light appearance, backdrop off)
                     // it opens in a circle from Get started, like the backdrop switch does.
-                    EagleBackdrop()
-                        .ignoresSafeArea()
-                        .compositingGroup()
-                        .modifier(EagleBackdropReveal(progress: settling ? 1 : 0, origin: nil))
-                        // Flattened again after the circle's mask, or the fade below reaches the layers
-                        // inside it separately and lightens the top as the app appears (light mode).
-                        .compositingGroup()
-                        .opacity(dissolving ? 0 : 1)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+                    // Only Reduce Motion leaves through this backdrop; otherwise it is not kept alive here.
+                    if reduceMotion {
+                        EagleBackdrop()
+                            .ignoresSafeArea()
+                            .compositingGroup()
+                            .modifier(EagleBackdropReveal(progress: settling ? 1 : 0, origin: nil))
+                            // Flattened again after the circle's mask, or the fade below reaches the layers
+                            // inside it separately and lightens the top as the app appears (light mode).
+                            .compositingGroup()
+                            .opacity(dissolving ? 0 : 1)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
 
                     Text(EagleLocalization.text(en: "Updates", es: "Actualizaciones"))
                         .font(.headline)
@@ -101,19 +105,23 @@ struct EagleBeta10WelcomeView: View {
                         .accessibilityHidden(lift == 0)
 
                     EagleWelcomeScroll(offset: $scrollOffset, progress: $scrollProgress,
-                                       enabled: scene.finished && !exiting) {
+                                       enabled: scene.finished && !exiting,
+                                       // The cards enter the screen with the first points of scroll, before the
+                                       // scene's dark gradient has risen; they appear only once that gradient
+                                       // sits behind them.
+                                       fade: min(1, max(0, (lift - 0.28) / 0.14)),
+                                       // Scrolling moves the cards; only these changes rebuild them.
+                                       revision: [scene.finished ? 1 : 0, gathering ? 1 : 0, exiting ? 1 : 0,
+                                                  revealDistance, geometry.safeAreaInsets.bottom]) {
                         VStack(spacing: 18) {
                             Color.clear.frame(height: revealDistance).accessibilityHidden(true)
-                            // The cards enter the screen with the first points of scroll, before the scene's
-                            // dark gradient has risen; they appear only once that gradient sits behind them.
-                            Group {
+                            EagleWelcomeLiveCards {
                                 currentDeviceCard
                                 updatesCard
                                 fixesCard
                                 transferCard
                                 compatibilityCard
                             }
-                            .opacity(min(1, max(0, (Double(lift) - 0.28) / 0.14)))
                             Button(action: finishWelcome) {
                                 Text(EagleLocalization.text(en: "Get started", es: "Empezar"))
                                     .font(.headline)
@@ -268,7 +276,7 @@ struct EagleBeta10WelcomeView: View {
                     .font(.headline)
                     .multilineTextAlignment(.center)
 
-                Text("v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.8")  •  \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "112")")
+                Text("v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.0")  •  \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "200")")
                     .font(.caption.monospacedDigit().weight(.bold))
                     .foregroundStyle(EagleVisualTheme.secondaryText(for: colorScheme))
                     .padding(.horizontal, 12)
@@ -334,7 +342,7 @@ struct EagleBeta10WelcomeView: View {
     private var updatesCard: some View {
         welcomeCard {
             welcomeSectionTitle(
-                "Eagle \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.8")",
+                "Eagle \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.0")",
                 icon: .system,
                 color: .primary
             )
@@ -374,6 +382,15 @@ struct EagleBeta10WelcomeView: View {
                 EagleLocalization.text(en: "Improvements in this version", es: "Mejoras de esta versión"),
                 icon: .done,
                 color: .primary
+            )
+            welcomeRow(
+                icon: .compatibility,
+                color: .primary,
+                title: EagleLocalization.text(en: "Eagle on iOS 27", es: "Eagle en iOS 27"),
+                detail: EagleLocalization.text(
+                    en: "Dock, Island and your own photos or videos can now be used on many models with iOS 27.0 to 27.2.1. It is experimental: check the compatibility list below.",
+                    es: "Dock, Island y tus propias fotos o videos ya se pueden usar en muchos modelos con iOS 27.0 a 27.2.1. Es experimental: mira abajo la lista de compatibilidad."
+                )
             )
             welcomeRow(
                 icon: .aura,
@@ -461,27 +478,21 @@ struct EagleBeta10WelcomeView: View {
     private var compatibilityCard: some View {
         welcomeCard {
             welcomeSectionTitle(
-                EagleLocalization.text(en: "Prepare compatibility", es: "Compatibilidad de Preparar"),
+                EagleLocalization.text(en: "Eagle compatibility", es: "Compatibilidad de Eagle"),
                 icon: .compatibility,
                 color: .primary
             )
             Text(EagleLocalization.text(
-                en: "Prepare: iOS 17.0–18.7.1 and 26.0–26.0.1 on eligible devices. iOS 16.x remains experimental.",
-                es: "Preparar: iOS 17.0–18.7.1 y 26.0–26.0.1 en dispositivos admitidos. iOS 16.x sigue siendo experimental."
+                en: prepareAvailability.message(spanish: false),
+                es: prepareAvailability.message(spanish: true)
             ))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            EagleCompatibilityList { EagleLocalization.text(en: $0, es: $1) }
             Text(EagleLocalization.text(
-                en: "Prepare is unavailable on later iOS 18 releases, iOS 26.0.2 or newer, and A19/M5 devices. Card and Passcode can check their separate experimental access.",
-                es: "Preparar no está disponible en versiones posteriores de iOS 18, iOS 26.0.2 o posteriores ni dispositivos A19/M5. Tarjeta y Código pueden comprobar su acceso experimental por separado."
-            ))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(EagleLocalization.text(
-                en: "Feature availability depends on your device. New iOS 16/26 effects and extended Dock counts still need physical Apply and Restore testing. See Access → Compatibility.",
-                es: "Las funciones disponibles dependen del dispositivo. Los efectos nuevos de iOS 16/26 y las capacidades ampliadas del Dock aún requieren pruebas físicas de Aplicar y Restaurar. Consulta Acceso → Compatibilidad."
+                en: "Each feature checks its own access and availability. Review its status in Access → Compatibility.",
+                es: "Cada función comprueba su propio acceso y disponibilidad. Revisa su estado en Acceso → Compatibilidad."
             ))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -603,7 +614,13 @@ struct EagleBeta10WelcomeView: View {
     }
 
     private var supportTitle: String {
-        switch support.status {
+        if prepareAvailability.isChecking {
+            return EagleLocalization.text(en: "CHECKING COMPATIBILITY", es: "COMPROBANDO COMPATIBILIDAD")
+        }
+        if prepareAvailability.canRetryMetadata {
+            return EagleLocalization.text(en: "COMPATIBILITY NOT VERIFIED", es: "COMPATIBILIDAD SIN VERIFICAR")
+        }
+        switch preparePresentation.displayStatus {
         case .possible:
             return EagleLocalization.text(en: "EXPERIMENTAL", es: "EXPERIMENTAL")
         case .testedNeedsMoreTesting:
@@ -616,7 +633,8 @@ struct EagleBeta10WelcomeView: View {
     }
 
     private var supportColor: Color {
-        switch support.status {
+        if prepareAvailability.isChecking || prepareAvailability.canRetryMetadata { return .orange }
+        switch preparePresentation.displayStatus {
         case .possible, .testedNeedsMoreTesting: return .orange
         case .supported: return .green
         case .unsupported: return .red
@@ -624,7 +642,8 @@ struct EagleBeta10WelcomeView: View {
     }
 
     private var supportIcon: EagleOptionIcon {
-        switch support.status {
+        if prepareAvailability.isChecking || prepareAvailability.canRetryMetadata { return .untested }
+        switch preparePresentation.displayStatus {
         case .possible, .testedNeedsMoreTesting: return .untested
         case .supported: return .compatibility
         case .unsupported: return .unsupported
@@ -730,6 +749,8 @@ private final class EagleWelcomeSceneController: NSObject, ObservableObject, WKS
     @Published var finished = false
     weak var webView: WKWebView?
     var active = true
+    /// What the scene was last told, so a view update that changes nothing does not wake the web page.
+    var lastUpdate = ""
     private var movieEnded = false
     private var sceneDrawn = false
 
@@ -761,6 +782,8 @@ private final class EagleWelcomeSceneController: NSObject, ObservableObject, WKS
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        // Anything sent while the page was loading was lost.
+        if !lastUpdate.isEmpty { webView.evaluateJavaScript(lastUpdate, completionHandler: nil) }
         if movieEnded { startLiveScene() }
     }
 
@@ -812,7 +835,11 @@ private struct EagleWelcomeSceneView: UIViewRepresentable {
 
     func updateUIView(_ view: WKWebView, context: Context) {
         controller.active = active
-        view.evaluateJavaScript("window.eagleUpdate?.(\(Double(offset)),\(Double(progress)),\(active ? "true" : "false"))", completionHandler: nil)
+        // The scene stops changing with the offset at 300; past it only the scroll's progress turns the mark.
+        let update = "window.eagleUpdate?.(\(Double(min(offset, 300).rounded())),\((Double(progress) * 1000).rounded() / 1000),\(active ? "true" : "false"))"
+        guard update != controller.lastUpdate else { return }
+        controller.lastUpdate = update
+        view.evaluateJavaScript(update, completionHandler: nil)
     }
 
     static func dismantleUIView(_ view: WKWebView, coordinator: ()) {
@@ -821,14 +848,27 @@ private struct EagleWelcomeSceneView: UIViewRepresentable {
     }
 }
 
+/// The cards follow the language and Prepare's state by themselves, so their scroll view does not have to
+/// be handed new content every time the finger moves.
+private struct EagleWelcomeLiveCards<Content: View>: View {
+    @ObservedObject private var prepareAvailability = EaglePrepareAvailability.shared
+    @AppStorage(EagleLanguage.storageKey) private var language = EagleLanguage.english
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
+}
+
 private struct EagleWelcomeScroll<Content: View>: UIViewControllerRepresentable {
     @Binding var offset: CGFloat
     @Binding var progress: CGFloat
     let enabled: Bool
+    let fade: CGFloat
+    let revision: [CGFloat]
     @ViewBuilder let content: () -> Content
 
     func makeUIViewController(context: Context) -> EagleWelcomeScrollController {
         let controller = EagleWelcomeScrollController(content: AnyView(content()))
+        controller.revision = revision
         controller.didScroll = { y, p in
             offset = y
             progress = p
@@ -837,7 +877,12 @@ private struct EagleWelcomeScroll<Content: View>: UIViewControllerRepresentable 
     }
 
     func updateUIViewController(_ controller: EagleWelcomeScrollController, context: Context) {
-        controller.host.rootView = AnyView(content())
+        if controller.revision != revision {
+            controller.revision = revision
+            controller.host.rootView = AnyView(content())
+        }
+        if controller.host.view.alpha != fade { controller.host.view.alpha = fade }
+        guard controller.scroll.isScrollEnabled != enabled else { return }
         controller.scroll.isScrollEnabled = enabled
         controller.scroll.accessibilityElementsHidden = !enabled
     }
@@ -849,6 +894,8 @@ private final class EagleWelcomeScrollController: UIViewController, UIScrollView
     let scroll = UIScrollView()
     let host: UIHostingController<AnyView>
     var didScroll: ((CGFloat, CGFloat) -> Void)?
+    /// The state the cards were last built for.
+    var revision: [CGFloat] = []
 
     init(content: AnyView) {
         host = UIHostingController(rootView: content)
@@ -870,6 +917,7 @@ private final class EagleWelcomeScrollController: UIViewController, UIScrollView
         scroll.showsVerticalScrollIndicator = false
         scroll.delegate = self
         scroll.isScrollEnabled = false
+        scroll.accessibilityElementsHidden = true
         view.addSubview(scroll)
         addChild(host)
         host.view.backgroundColor = .clear

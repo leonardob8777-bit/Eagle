@@ -570,4 +570,50 @@ extension EagleLaraPrepareEngine: EagleSpringBoardAuraAccess {
             return lk_sb_apply_label_color(red, green, blue, enabled ? 1 : 0)
         }
     }
+
+    func applyDockCapacity(_ count: Int32) -> Int32 {
+        guard (4...6).contains(count) else { return -101 }
+        return EagleLaraNativeOperation.withSession(unavailable: -100) {
+            let opened = lk_sb_open()
+            guard opened == 0 else { return opened }
+            defer { lk_sb_close() }
+            return lk_sb_apply_dock_capacity(count)
+        }
+    }
+
+    func inspectIslandCutouts() -> Int32 {
+        EagleLaraNativeOperation.withSession(unavailable: -100) {
+            let opened = lk_sb_open()
+            guard opened == 0 else { return opened }
+            defer { lk_sb_close() }
+            return lk_sb_inspect_island_cutouts()
+        }
+    }
+
+    func inspectDockBackground() -> Int32 {
+        EagleLaraNativeOperation.withSession(unavailable: -100) {
+            let opened = lk_sb_open()
+            guard opened == 0 else { return opened }
+            defer { lk_sb_close() }
+            return lk_sb_inspect_dock_background()
+        }
+    }
+
+    func setDockBackgroundHidden(_ hidden: Bool) -> Int32 {
+        setNativeBackgroundHidden(surface: 1, hidden: hidden)
+    }
+
+    func setIslandBackgroundHidden(_ hidden: Bool) -> Int32 {
+        setNativeBackgroundHidden(surface: 0, hidden: hidden)
+    }
+
+    private func setNativeBackgroundHidden(surface: Int32, hidden: Bool) -> Int32 {
+        guard surface == 0 || surface == 1 else { return -101 }
+        return EagleLaraNativeOperation.withSession(unavailable: -100) {
+            let opened = lk_sb_open()
+            guard opened == 0 else { return opened }
+            defer { lk_sb_close() }
+            return lk_sb_set_native_background_hidden(surface, hidden ? 1 : 0)
+        }
+    }
 }

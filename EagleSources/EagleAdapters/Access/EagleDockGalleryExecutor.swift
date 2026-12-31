@@ -63,7 +63,18 @@ final class DockGalleryExecutor {
                 es: "Esta versión de iOS o dispositivo no tiene un motor del Dock admitido. No se cambió nada."
             )
         }
-        let preparedGeneration = operationGate.generation
+        guard !Task.isCancelled else {
+            return failure(
+                en: "A newer Dock action replaced this media preparation. Apply it again if needed.",
+                es: "Una acción posterior del Dock sustituyó esta preparación. Vuelve a aplicarla si hace falta."
+            )
+        }
+        guard let preparedGeneration = operationGate.beginPreparation() else {
+            return failure(
+                en: "A Dock update is already running. Please wait.",
+                es: "Ya hay una actualización del Dock en curso. Espera a que termine."
+            )
+        }
         do {
             let source = try EagleCustomMediaLibrary.shared.verifiedMediaURL(for: asset)
             let package = try await EagleCustomMediaFrameRenderer.prepare(asset: asset, source: source)
@@ -75,7 +86,8 @@ final class DockGalleryExecutor {
             }
             return await run(style: nil, remote: nil, directory: nil,
                              custom: package, customID: asset.id,
-                             intensity: 0, restoring: false)
+                             intensity: 0, restoring: false,
+                             preparedGeneration: preparedGeneration)
         } catch {
             return failure(
                 en: "The custom Dock media could not be prepared. Your Dock was not changed.",
@@ -103,16 +115,33 @@ final class DockGalleryExecutor {
         custom: EagleCustomMediaFramePackage? = nil,
         customID: UUID? = nil,
         intensity: Double = 0.72,
-        restoring: Bool
+        restoring: Bool,
+        preparedGeneration: UInt64? = nil
     ) async -> DockGalleryApplyResult {
         log("request", "action=\(restoring ? "restore" : "apply")")
-        guard operationGate.begin() else {
+        guard operationGate.begin(preparedGeneration: preparedGeneration) else {
             return failure(
                 en: "A Dock update is already running. Please wait.",
                 es: "Ya hay una actualización del Dock en curso. Espera a que termine."
             )
         }
         defer { operationGate.end() }
+        let journal = EagleApplyAttemptJournal.shared
+        let media: EagleApplyAttemptJournal.Media
+        if restoring { media = .restore }
+        else if let custom { media = custom.frameCount > 1 ? .customLive : .customStatic }
+        else if let remote { media = remote.frameCount > 1 ? .remoteLive : .remoteStatic }
+        else { media = .builtIn }
+        let attempt = journal.begin(
+            action: restoring ? .restore : .apply, media: media,
+            appBuild: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown",
+            executableUUID: EagleExecutableIdentity.currentUUID,
+            machine: devicemachine(), systemBuild: eagleSystemBuild() ?? "unknown",
+            themeID: remote?.id ?? style.map { "builtin-\($0.rawValue)" } ?? (customID == nil ? "none" : "custom"),
+            themeVersion: remote?.version
+        )
+        var verified = false
+        defer { journal.finish(attempt, succeeded: verified) }
         guard !Task.isCancelled else {
             return failure(en: "The Dock action was canceled.", es: "Se canceló la acción del Dock.")
         }
@@ -175,16 +204,21 @@ final class DockGalleryExecutor {
         guard !Task.isCancelled else {
             return failure(en: "The Dock action was canceled.", es: "Se canceló la acción del Dock.")
         }
+        journal.mark(attempt, phase: .assetsVerified, frames: frameReceipt?.frameCount ?? 0,
+                     frameDigests: frameReceipt?.digestString, duration: custom?.duration ?? remote?.duration)
         // lara paints the Dock through its own sealed renderer (no DarkSword
         // RemoteCall). Hand off before the RemoteCall path and reuse the same
         // result-code contract below in applyDockViaLara.
         if let aura = manager.preparedSpringBoardAuraAccess {
-            return await applyDockViaLara(
+            let outcome = await applyDockViaLara(
                 aura: aura, frameReceipt: frameReceipt, position: position,
                 style: style, remote: remote, customID: customID, custom: custom,
-                intensity: intensity, restoring: restoring
+                intensity: intensity, restoring: restoring, journalAttempt: attempt
             )
+            verified = outcome.succeeded
+            return outcome
         }
+        journal.mark(attempt, phase: .targetIdentity, engine: .darkSword)
         let preparation: (RemoteCall?, String?) = await withCheckedContinuation { continuation in
             manager.prepareFreshRemoteCall(process: "SpringBoard", timeout: 20) { process, error in
                 continuation.resume(returning: (process, error))
@@ -224,6 +258,7 @@ final class DockGalleryExecutor {
         let remoteFrameCount = frameReceipt?.frameCount ?? 0
         let remoteDuration = custom?.duration ?? remote?.duration ?? 0
         let appliedIntensity = EagleStoredThemeValues.intensity(intensity)
+        journal.mark(attempt, phase: .nativeCall)
         let response: DockGalleryNativeResponse = await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 // The package deletes its frame directory in deinit. Retain it
@@ -267,6 +302,8 @@ final class DockGalleryExecutor {
                 ))
             }
         }
+        journal.mark(attempt, phase: .nativeReturned, nativeResult: response.result,
+                     pidMatched: response.targetPID == response.springBoardPID)
         log(
             "native.end",
             "action=\(restoring ? "restore" : "apply") result=\(response.result) " +
@@ -363,6 +400,7 @@ final class DockGalleryExecutor {
         }
 
         if restoring {
+            verified = true
             clearVerifiedDock(springBoardPID: response.springBoardPID)
             log("verified", "action=restore result=\(response.result) receipt=surface-readback")
             if [16, 26].contains(version.majorVersion) {
@@ -394,6 +432,7 @@ final class DockGalleryExecutor {
             persistVerified(customID: customID, springBoardPID: response.springBoardPID)
         }
         UserDefaults.standard.set(appliedIntensity, forKey: "eagle.dockGallery.appliedGlowIntensity")
+        verified = true
         log("verified", "action=apply result=\(response.result) receipt=surface-readback")
         if [16, 26].contains(version.majorVersion) {
             return DockGalleryApplyResult(
@@ -429,7 +468,8 @@ final class DockGalleryExecutor {
         customID: UUID?,
         custom: EagleCustomMediaFramePackage?,
         intensity: Double,
-        restoring: Bool
+        restoring: Bool,
+        journalAttempt: String?
     ) async -> DockGalleryApplyResult {
         let rgb = style?.rgb ?? remote?.rgb ?? (0, 0, 0)
         let mode = Int32(remote == nil && custom == nil ? (style?.rawValue ?? 0) : 35)
@@ -440,6 +480,7 @@ final class DockGalleryExecutor {
         let framePath = frameReceipt?.directory.path
         let frameHashes = frameReceipt?.digestString
 
+        EagleApplyAttemptJournal.shared.mark(journalAttempt, phase: .targetIdentity, engine: .lara)
         let targetPID = EagleAuraStudioAccess.currentSpringBoardPID()
         guard targetPID > 0, targetPID != EagleSpringBoardProcessIdentity.busyPID else {
             return failure(
@@ -451,6 +492,7 @@ final class DockGalleryExecutor {
         let px = Double(position.x)
         let py = Double(position.y)
         let dockFlagValue = dockFlag
+        EagleApplyAttemptJournal.shared.mark(journalAttempt, phase: .nativeCall)
         let result: Int32 = await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 // The package deletes its frame directory in deinit. Retain it
@@ -466,7 +508,10 @@ final class DockGalleryExecutor {
                 continuation.resume(returning: r)
             }
         }
+        EagleApplyAttemptJournal.shared.mark(journalAttempt, phase: .nativeReturned, nativeResult: result)
         let springBoardPID = EagleAuraStudioAccess.currentSpringBoardPID()
+        EagleApplyAttemptJournal.shared.mark(journalAttempt, phase: .identityChecked,
+                                            pidMatched: targetPID == springBoardPID)
         log("native.end", "action=\(restoring ? "restore" : "apply") engine=lara result=\(result) target=\(targetPID) current=\(springBoardPID)")
 
         guard targetPID == springBoardPID else {

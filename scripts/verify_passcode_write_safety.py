@@ -43,6 +43,8 @@ import Foundation
 import Darwin
 import CryptoKit
 protocol ObservableObject {}
+final class ImageDiagnosticTestLogger { func log(_ message: String) {} }
+let globallogger = ImageDiagnosticTestLogger()
 enum EagleLocalization { static func text(en: String, es: String) -> String { en } }
 setbuf(stdout, nil)
 let rootURL = URL(fileURLWithPath: CommandLine.arguments[1])
@@ -409,6 +411,7 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-write-qa-") as directory
     executable = work / "verify"
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5",
+        str(root / app_source_path("EagleServices/Passcode/EaglePasscodeImageDiagnostics.swift")),
         str(root / app_source_path("EagleCore/Passcode/EaglePasscodeBackupLocations.swift")),
         str(root / app_source_path("EagleCore/Styles/EagleStyleRecoverySnapshot.swift")),
         str(root / app_source_path("EagleCore/Networking/EagleBoundedDownloadedData.swift")),

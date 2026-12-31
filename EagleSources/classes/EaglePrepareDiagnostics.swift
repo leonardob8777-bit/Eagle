@@ -6,8 +6,8 @@ import Darwin
 /// Passive, user-triggered diagnostics for Prepare and Apply.
 ///
 /// A report is assembled only after the user asks for one. Prepare writes one
-/// tiny durable checkpoint only at broad phase boundaries, never while
-/// a native access operation is executing.
+/// tiny durable checkpoint only at broad phase boundaries. The galleries save
+/// its bounded Apply history before/after the renderer, never inside it.
 @MainActor
 final class EaglePrepareDiagnostics: ObservableObject {
     static let shared = EaglePrepareDiagnostics()
@@ -25,7 +25,8 @@ final class EaglePrepareDiagnostics: ObservableObject {
         reportError = nil
 
         let metadata = Self.metadata()
-        let attemptCheckpoint = EaglePrepareAttemptJournal.diagnosticText() + "\n\n" +
+        let attemptCheckpoint = EagleApplyAttemptJournal.shared.diagnosticText() + "\n\n" +
+            EaglePrepareAttemptJournal.diagnosticText() + "\n\n" +
             (EagleTerminusAttemptJournal.latestSummary() ??
              "Terminus kernel check checkpoints: none") + "\n\n" +
             (EagleTerminusAttemptJournal.latestSummary(kind: .remote) ??
@@ -95,6 +96,7 @@ final class EaglePrepareDiagnostics: ObservableObject {
         Generated only after the user requested this report.
         Report creation never starts automatically and adds no live Prepare observer.
         Prepare updates one small checkpoint only outside native access.
+        Apply checkpoints are the last saved boundaries; an unfinished record does not identify a crash cause.
 
         \(metadata)
 
@@ -293,7 +295,8 @@ final class EaglePrepareDiagnostics: ObservableObject {
 
         return """
         App: Eagle \(version) (\(build))
-        Executable UUID (binary only): \(EagleExecutableIdentity.currentUUID)
+        Eagle module UUID (binary only): \(EagleExecutableIdentity.currentUUID)
+        Host executable UUID (binary only): \(EagleExecutableIdentity.hostUUID)
         Device: \(machine)
         iOS: \(os.majorVersion).\(os.minorVersion).\(os.patchVersion) (\(systemBuild))
         Selected access route: \(EagleSupportSnapshot.accessRouteText(version: os, machine: machine, systemBuild: systemBuild == "unknown" ? nil : systemBuild))

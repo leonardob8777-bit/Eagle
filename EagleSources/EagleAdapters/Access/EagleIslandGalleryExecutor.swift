@@ -34,8 +34,15 @@ struct EagleGalleryOperationGate {
         generation == preparedGeneration
     }
 
-    mutating func begin() -> Bool {
+    mutating func beginPreparation() -> UInt64? {
+        guard !isRunning else { return nil }
+        generation &+= 1
+        return generation
+    }
+
+    mutating func begin(preparedGeneration: UInt64? = nil) -> Bool {
         guard !isRunning else { return false }
+        if let preparedGeneration, preparedGeneration != generation { return false }
         isRunning = true
         generation &+= 1
         return true
@@ -88,7 +95,16 @@ final class IslandGalleryExecutor {
                 es: "Esta versión de iOS o dispositivo no tiene un motor Island admitido. No se cambió nada."
             )
         }
-        let preparedGeneration = operationGate.generation
+        guard !Task.isCancelled else {
+            return failure(
+                en: "A newer Island action replaced this media preparation. Apply it again if needed.",
+                es: "Una acción posterior de Island sustituyó esta preparación. Vuelve a aplicarla si hace falta."
+            )
+        }
+        guard let preparedGeneration = operationGate.beginPreparation() else {
+            return failure(en: "An Island update is already running. Please wait.",
+                           es: "Ya hay una actualización de Island en curso. Espera a que termine.")
+        }
         do {
             let source = try EagleCustomMediaLibrary.shared.verifiedMediaURL(for: asset)
             let package = try await EagleCustomMediaFrameRenderer.prepare(asset: asset, source: source)
@@ -100,7 +116,7 @@ final class IslandGalleryExecutor {
             }
             return await run(style: .singularityLive, restoring: false,
                              custom: package, customID: asset.id,
-                             shadowIntensity: 0)
+                             shadowIntensity: 0, preparedGeneration: preparedGeneration)
         } catch {
             return failure(
                 en: "The custom Island media could not be prepared. Your Island was not changed.",
@@ -119,15 +135,31 @@ final class IslandGalleryExecutor {
         liveTheme: IslandLiveTheme? = nil,
         custom: EagleCustomMediaFramePackage? = nil,
         customID: UUID? = nil,
-        shadowIntensity: Double = 0.72
+        shadowIntensity: Double = 0.72,
+        preparedGeneration: UInt64? = nil
     ) async -> IslandGalleryApplyResult {
         // Views can disappear and be reopened while a package is downloading.
         // The singleton owns the lock across every suspension, not just the UI.
-        guard operationGate.begin() else {
+        guard operationGate.begin(preparedGeneration: preparedGeneration) else {
             return failure(en: "An Island update is already running. Please wait.",
                            es: "Ya hay una actualización de Island en curso. Espera a que termine.")
         }
         defer { operationGate.end() }
+        let journal = EagleApplyAttemptJournal.shared
+        let media: EagleApplyAttemptJournal.Media
+        if restoring { media = .restore }
+        else if let custom { media = custom.frameCount > 1 ? .customLive : .customStatic }
+        else { media = liveTheme == nil ? .builtIn : .remoteLive }
+        let attempt = journal.begin(
+            action: restoring ? .restore : .apply, media: media,
+            appBuild: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown",
+            executableUUID: EagleExecutableIdentity.currentUUID,
+            machine: devicemachine(), systemBuild: eagleSystemBuild() ?? "unknown",
+            themeID: liveTheme?.id ?? style.map { "builtin-\($0.rawValue)" } ?? (customID == nil ? "none" : "custom"),
+            surface: .islandGallery
+        )
+        var verified = false
+        defer { journal.finish(attempt, succeeded: verified) }
         guard !Task.isCancelled, UIApplication.shared.applicationState == .active else {
             return failure(en: "Return to Eagle before applying a theme.",
                            es: "Vuelve a Eagle antes de aplicar un tema.")
@@ -217,12 +249,17 @@ final class IslandGalleryExecutor {
 
         // lara paints Island through its own sealed renderer (no DarkSword
         // RemoteCall). Hand off with the frames already prepared above.
+        journal.mark(attempt, phase: .assetsVerified, frames: livePackage == nil ? 0 : 17,
+                     frameDigests: livePackage?.digestString,
+                     duration: livePackage == nil ? nil : (custom?.duration ?? 17.0 / 6.0))
         if let aura = manager.preparedSpringBoardAuraAccess {
-            return await applyIslandViaLara(
+            let outcome = await applyIslandViaLara(
                 aura: aura, livePackage: livePackage, position: position,
                 style: style, liveTheme: liveTheme, customID: customID, custom: custom,
-                shadowIntensity: shadowIntensity, restoring: restoring
+                shadowIntensity: shadowIntensity, restoring: restoring, journalAttempt: attempt
             )
+            verified = outcome.succeeded
+            return outcome
         }
 
         let operationID = String(UUID().uuidString.prefix(8))
@@ -234,6 +271,7 @@ final class IslandGalleryExecutor {
                 "display=\(AuraStudioDisplayGeometry.current.isDisplayZoomed ? "zoomed" : "standard")"
         )
 
+        journal.mark(attempt, phase: .targetIdentity, engine: .darkSword)
         let preparation: (RemoteCall?, String?) = await withCheckedContinuation { continuation in
             manager.prepareFreshRemoteCall(process: "SpringBoard", timeout: 20) { process, error in
                 continuation.resume(returning: (process, error))
@@ -274,6 +312,7 @@ final class IslandGalleryExecutor {
         let requestedShadowIntensity = Int32(
             (min(max(shadowIntensity.isFinite ? shadowIntensity : 0.72, 0), 1) * 100).rounded()
         )
+        journal.mark(attempt, phase: .nativeCall)
         let response: IslandGalleryNativeResponse = await withCheckedContinuation { continuation in
             let workItem = DispatchWorkItem {
                 // The package deletes its frame directory in deinit. Keep its
@@ -319,6 +358,8 @@ final class IslandGalleryExecutor {
             }
             DispatchQueue.global(qos: .userInitiated).async(execute: workItem)
         }
+        journal.mark(attempt, phase: .nativeReturned, nativeResult: response.result,
+                     pidMatched: response.targetPID == response.springBoardPID)
         log(
             "native.end",
             "op=\(operationID) result=\(response.result) target=\(response.targetPID) " +
@@ -396,6 +437,7 @@ final class IslandGalleryExecutor {
         }
 
         if restoring {
+            verified = true
             clearVerifiedIsland(springBoardPID: response.springBoardPID)
             log("verified", "action=restore result=\(response.result) receipt=surface-readback")
             if [16, 26].contains(version.majorVersion) {
@@ -426,6 +468,7 @@ final class IslandGalleryExecutor {
             customID: customID,
             shadowIntensity: Double(requestedShadowIntensity) / 100.0
         )
+        verified = true
         log("verified", "action=apply result=\(response.result) receipt=surface-readback")
         if [16, 26].contains(version.majorVersion) {
             return IslandGalleryApplyResult(
@@ -478,7 +521,8 @@ final class IslandGalleryExecutor {
         customID: UUID?,
         custom: EagleCustomMediaFramePackage?,
         shadowIntensity: Double,
-        restoring: Bool
+        restoring: Bool,
+        journalAttempt: String?
     ) async -> IslandGalleryApplyResult {
         let mode = Int32(style?.rawValue ?? 0)
         let rgb = liveTheme?.rgb ?? style?.rgb ?? (red: 0, green: 0, blue: 0)
@@ -488,6 +532,7 @@ final class IslandGalleryExecutor {
         let framePath = livePackage?.directory.path
         let frameHashes = livePackage?.digestString
 
+        EagleApplyAttemptJournal.shared.mark(journalAttempt, phase: .targetIdentity, engine: .lara)
         let targetPID = EagleAuraStudioAccess.currentSpringBoardPID()
         guard targetPID > 0, targetPID != EagleSpringBoardProcessIdentity.busyPID else {
             return failure(
@@ -499,6 +544,7 @@ final class IslandGalleryExecutor {
         let px = Double(position.x)
         let py = Double(position.y)
         let islandFlagValue = islandFlag
+        EagleApplyAttemptJournal.shared.mark(journalAttempt, phase: .nativeCall)
         let result: Int32 = await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 defer { withExtendedLifetime(custom) {} }
@@ -511,7 +557,10 @@ final class IslandGalleryExecutor {
                 continuation.resume(returning: r)
             }
         }
+        EagleApplyAttemptJournal.shared.mark(journalAttempt, phase: .nativeReturned, nativeResult: result)
         let springBoardPID = EagleAuraStudioAccess.currentSpringBoardPID()
+        EagleApplyAttemptJournal.shared.mark(journalAttempt, phase: .identityChecked,
+                                            pidMatched: targetPID == springBoardPID)
         log("native.end", "action=\(restoring ? "restore" : "apply") engine=lara result=\(result) target=\(targetPID) current=\(springBoardPID)")
 
         guard targetPID == springBoardPID else {

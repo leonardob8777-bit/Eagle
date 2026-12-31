@@ -87,6 +87,16 @@ fi
 
 "$VERIFY_POINTER_GUARDS_SCRIPT"
 
+# Optional test-IPA mode: EAGLE_TEST_IPA=1 injects the EAGLE_TEST_IPA Swift
+# compilation condition (skips the first-run welcome, to save tester time).
+# Left unset, the production build is byte-for-byte unchanged. This does NOT
+# skip any verifier — the full gate above always runs.
+EAGLE_CC_SETTING=""
+if [ "${EAGLE_TEST_IPA:-0}" = "1" ]; then
+  EAGLE_CC_SETTING='SWIFT_ACTIVE_COMPILATION_CONDITIONS=EAGLE_TEST_IPA $(inherited)'
+  echo "Test-IPA mode: first-run welcome skipped (EAGLE_TEST_IPA)."
+fi
+
 echo "Building Eagle release..."
 xcodebuild \
   -project "$PROJECT_ROOT/Eagle.xcodeproj" \
@@ -96,6 +106,7 @@ xcodebuild \
   -derivedDataPath "$DERIVED_DATA" \
   CODE_SIGNING_ALLOWED=NO \
   CODE_SIGNING_REQUIRED=NO \
+  ${EAGLE_CC_SETTING:+"$EAGLE_CC_SETTING"} \
   build 2>&1 | tee "$BUILD_DIR/xcodebuild.log"
 
 BUILT_APP="$DERIVED_DATA/Build/Products/Release-iphoneos/$PRODUCT_NAME.app"

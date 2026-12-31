@@ -47,6 +47,9 @@ for method, writer in (
         else "canMutateCard(card)"
     )
     assert body.index(required_gate) < body.index("EagleWalletCardOperationGate.shared.begin()")
+    assert "guard let context = mutationContext(for: card) else { return }" in body
+    assert "activeMutationContext = context" in body
+    assert "context.finish()" in body or "context: context, token: cardToken" in body
     assert body.index("EagleWalletCardOperationGate.shared.begin()") < body.index(writer), (
         f"{method} must reserve before writing Card"
     )
@@ -66,7 +69,10 @@ assert "canOverwriteArtwork" not in declaration(card_source, "private func apply
 assert "canOverwriteArtwork" not in declaration(card_source, "private func restorepassjson(")
 scan = declaration(card_source, "private func refresh(")
 assert "guard !working, access.canDiscover else { return }" in scan
-assert "let scanCards = access.scanCards" in scan
+assert "guard let context = access.captureContext() else { return }" in scan
+assert "let scanCards = context.scanCards" in scan
+assert "let files = context.files" in scan
+assert "self.cardsContext = context" in scan
 assert "self.access.admitsDiscovery(providerIdentity)" in scan
 assert "EagleWalletCardScanAdmission.accepts(" in scan
 assert "sandboxReady: self.access.canDiscover" in scan
@@ -76,6 +82,7 @@ assert "invalidateCardContext()" in card_source.split(".onChange(of: access.prov
 reset = declaration(card_source, "private func invalidateCardContext(")
 assert "cardScanID = UUID()" in reset and "cardsProviderIdentity = nil" in reset
 assert "imageProviderIdentity = nil" in reset and "pendingcard = nil" in reset
+assert "cardsContext?.finish()" in reset and "cardsContext = nil" in reset
 assert "sandboxReady: access.canMutate" in view_access
 
 gallery = (ROOT / app_source_path("views/tweaks/CardThemeGalleryView.swift")).read_text()

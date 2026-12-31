@@ -382,7 +382,19 @@ struct HomeLabelColorView: View {
 
     private func reconcileState() {
         guard hasRecordedEffect else { return }
-        let currentPID = EagleHomeAppearanceAccess.currentSpringBoardPID()
+        // Looked up while the screen slides in: on the main thread it would hold it.
+        let savedPID = activeSpringBoardPID
+        DispatchQueue.global(qos: .userInitiated).async {
+            let currentPID = EagleHomeAppearanceAccess.currentSpringBoardPID()
+            DispatchQueue.main.async {
+                // Something applied in the meantime has already left its own state.
+                guard !isApplying, hasRecordedEffect, activeSpringBoardPID == savedPID else { return }
+                reconcileState(currentPID: currentPID)
+            }
+        }
+    }
+
+    private func reconcileState(currentPID: Int32) {
         guard currentPID > 0 else {
             cleanupRequired = true
             return

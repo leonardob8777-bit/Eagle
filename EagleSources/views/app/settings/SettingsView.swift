@@ -98,6 +98,7 @@ struct SettingsView: View {
                 preferencesSections
             }
             .eagleSettingsList(title: EagleLocalization.text(en: "Settings", es: "Ajustes"), dismiss: dismiss)
+            .eagleDarkNavigationBar()
             .modifier(EagleAppliedStyleNotice())
             .sheet(isPresented: $showingTelegram) {
                 TelegramSafariView(url: EagleLinks.telegram)

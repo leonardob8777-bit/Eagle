@@ -103,7 +103,7 @@ struct EagleStageAppIcon: View {
     var size: CGFloat = 44
 
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.235, style: .continuous)
+        RoundedRectangle(cornerRadius: EagleIconOutlineBaseRadius(CGSize(width: size, height: size)), style: .continuous)
             .fill(LinearGradient(colors: app.colors, startPoint: .top, endPoint: .bottom))
             .frame(width: size, height: size)
             .overlay {

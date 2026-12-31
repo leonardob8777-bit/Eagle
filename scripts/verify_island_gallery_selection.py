@@ -41,7 +41,6 @@ helpers = "\n".join(declaration(marker) for marker in [
     "private var artworks:", "private var favorites:", "private var visibleArtworks:",
     "private var selected:", "private var activeArtwork:",
     "private var hasRetiredIslandStyle:", "private var hasVerifiedIslandSession:",
-    "private func isActive(",
     "private var selectionIndex:", "private var selectionController:", "private func toggleFavorite(", "private func select(",
     "private func selectFilter(", "private func synchronizeSelection(",
     "private func restoreSelection(", "private var hasThemes:", "private var canOpen:", "private func openOnMostLiked(", "private func step(",
@@ -174,7 +173,7 @@ tests = r'''
         h.activeFlagsRaw = 1
         h.activeIslandModeRaw = 36
         h.activeLiveID = "blue-flame"
-        assert(h.artworks.filter(h.isActive).map(\.id) == ["blue-flame"])
+        assert(h.activeArtwork?.id == "blue-flame")
         h.applying = true
         let selectedBefore = h.selectedID
         let favoritesBefore = h.favoritesJSON

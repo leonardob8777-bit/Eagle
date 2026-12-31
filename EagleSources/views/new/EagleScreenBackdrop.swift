@@ -17,8 +17,16 @@ extension View {
     /// For the main tabs, whose navigation bar is hidden: they declare the same bar colours as the
     /// inner screens. Nothing changes on the tabs themselves; while an inner screen is swiped back,
     /// the bar no longer blends towards the default colours, so its title stays readable to the end.
+    /// And the bar already has those colours when the next screen comes in: its title and its buttons do
+    /// not change colour half way.
     func eagleRootNavigationBar() -> some View {
         modifier(EagleRootNavigationBarModifier())
+    }
+
+    /// For Settings, always white on black: its title is white again as soon as a backdrop screen opened from
+    /// it starts to leave, instead of staying black on black until it has gone. Appearance only.
+    func eagleDarkNavigationBar() -> some View {
+        background(EagleNavigationBarClipProbe(active: false, style: .dark))
     }
 }
 
@@ -95,6 +103,9 @@ private struct EagleRootNavigationBarModifier: ViewModifier {
                 for: .navigationBar
             )
             .toolbarColorScheme(enabled ? (colorScheme == .dark ? .light : .dark) : nil, for: .navigationBar)
+            .background(EagleNavigationBarClipProbe(
+                active: enabled, style: enabled ? (colorScheme == .dark ? .light : .dark) : .unspecified
+            ))
     }
 }
 
@@ -106,9 +117,10 @@ private struct EagleScreenBackdropModifier: ViewModifier {
     /// The navigation bar's bottom edge and the screen's height, measured below.
     @State private var header: CGFloat = 0
     @State private var screenHeight: CGFloat = 0
-    /// Flipped just after the screen appears: SwiftUI gets the bar's colours right from the second time
-    /// it configures the bar, so it is made to configure it again (with an imperceptibly different
-    /// shade, 1/10 of a level) on the first screen opened after launch too.
+    /// Flipped after the screen appears: SwiftUI gets the bar's colours right from the second time it
+    /// configures the bar, so it is made to configure it again (with an imperceptibly different shade,
+    /// 1/10 of a level). On the first screen each bar carries, right away. On the rest, whose bar already
+    /// has them, only once the screen has come in: painting the bar again half way would hold it up.
     @State private var barPass = 0
 
     /// The content starts just below the navigation bar, with no empty band, and that is where it
@@ -174,7 +186,7 @@ private struct EagleScreenBackdropModifier: ViewModifier {
             }
             .clearOfEagleNumbers(stays: true, barArea)
             .environment(\.eagleNumbersScreen, screen)
-            .background(EagleNavigationBarClipProbe(active: enabled, style: navigationBarStyle))
+            .background(EagleNavigationBarClipProbe(active: enabled, style: navigationBarStyle, onBar: refreshBar))
             .modifier(EagleTopScrollEdgeEffectHidden(hidden: enabled))
             // The bar is painted in the backdrop's own top colour (the backdrop holds that colour down
             // to the bar's edge, so nothing changes to the eye), and with a visible bar SwiftUI itself
@@ -184,11 +196,15 @@ private struct EagleScreenBackdropModifier: ViewModifier {
             .toolbarBackground(enabled ? AnyShapeStyle(barColor) : AnyShapeStyle(.bar), for: .navigationBar)
             .toolbarColorScheme(enabled ? (colorScheme == .dark ? .light : .dark) : nil, for: .navigationBar)
             .animation(.easeInOut(duration: EagleBackdrop.toggleDuration), value: enabled)
-            .onAppear {
-                for (index, delay) in [0.05, 0.35].enumerated() {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { barPass = index + 1 }
-                }
-            }
+    }
+
+    private func refreshBar(isNew: Bool) {
+        // Coming back to it, its bar is as it was left.
+        guard barPass == 0 else { return }
+        let delays: [TimeInterval] = isNew ? [0.05, 0.35] : [0.8]
+        for pass in delays.indices {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delays[pass]) { barPass = pass + 1 }
+        }
     }
 
     /// The bar's colour for this pass: the top colour, nudged by a tenth of a level on odd passes.
@@ -265,10 +281,13 @@ private struct EagleTopScrollEdgeEffectHidden: ViewModifier {
 private struct EagleNavigationBarClipProbe: UIViewRepresentable {
     let active: Bool
     let style: UIUserInterfaceStyle
+    /// Once it has found its bar, and whether no other backdrop screen had been on it.
+    var onBar: ((Bool) -> Void)? = nil
 
     func makeUIView(context: Context) -> EagleNavigationBarClipProbeView {
         let view = EagleNavigationBarClipProbeView()
         view.isUserInteractionEnabled = false
+        view.onBar = onBar
         view.active = active
         view.style = style
         return view
@@ -287,10 +306,14 @@ final class EagleNavigationBarClipProbeView: UIView {
     var style: UIUserInterfaceStyle = .unspecified {
         didSet { if oldValue != style { apply() } }
     }
+    var onBar: ((Bool) -> Void)?
     private weak var bar: UINavigationBar?
 
-    /// Screens currently holding each bar, so a screen that leaves never undoes the one arriving.
-    private static var holders: [ObjectIdentifier: Int] = [:]
+    /// Screens currently holding each bar, the last to arrive at the end: it is the one that decides, and a
+    /// screen that leaves never undoes it. If it does not stay (a swipe back let go half way), the one
+    /// under it decides again.
+    private static var holders: [ObjectIdentifier: [EagleNavigationBarClipProbeView]] = [:]
+    private static let seen = NSHashTable<UINavigationBar>.weakObjects()
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -303,14 +326,16 @@ final class EagleNavigationBarClipProbeView: UIView {
             }
         } else if let held = bar {
             let key = ObjectIdentifier(held)
-            let remaining = max(0, (Self.holders[key] ?? 1) - 1)
-            Self.holders[key] = remaining == 0 ? nil : remaining
-            if remaining == 0 {
+            let remaining = (Self.holders[key] ?? []).filter { $0 !== self }
+            Self.holders[key] = remaining.isEmpty ? nil : remaining
+            bar = nil
+            if let last = remaining.last {
+                last.apply()
+            } else {
                 Self.sentinel(in: held)?.removeFromSuperview()
                 held.clipsToBounds = false
                 held.overrideUserInterfaceStyle = .unspecified
             }
-            bar = nil
         }
     }
 
@@ -318,13 +343,17 @@ final class EagleNavigationBarClipProbeView: UIView {
         guard window != nil else { return }
         if bar == nil, let found = findBar() {
             bar = found
-            Self.holders[ObjectIdentifier(found), default: 0] += 1
+            Self.holders[ObjectIdentifier(found), default: []].append(self)
+            if let onBar {
+                onBar(!Self.seen.contains(found))
+                Self.seen.add(found)
+            }
         }
         apply()
     }
 
     private func apply() {
-        guard let bar else { return }
+        guard let bar, Self.holders[ObjectIdentifier(bar)]?.last === self else { return }
         // Clipping only hides the hairline of the bars before iOS 26. iOS 26 bars have no hairline, and
         // clipping them would cut the round back button's shadow into a visible line below the bar.
         let clip: Bool

@@ -3,16 +3,22 @@
 from pathlib import Path
 import argparse
 import plistlib
+import shutil
 import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (ROOT / "EagleSources/kexploit/pe/rc.m").read_text()
 HEADER = ROOT / "EagleSources/views/new/EagleDockAuraGeometry.h"
+EXTRA_BUNDLE_FILES: dict[str, Path] = {}
 
 
 def function(marker):
     start = SOURCE.index(marker)
+    # Ownership helpers also have early forward declarations. Extract the
+    # actual definition, preserving the same source body used by the app.
+    while SOURCE.find(";", start, SOURCE.index("{", start)) >= 0:
+        start = SOURCE.index(marker, start + len(marker))
     opening = SOURCE.index("{", start)
     cursor, depth = opening + 1, 1
     while depth:
@@ -35,24 +41,41 @@ PREFIX = r'''
 @interface RemoteCall:NSObject
 @property(nonatomic) BOOL healthy;
 @property(nonatomic) BOOL lastCallTimedOut;
+@property(nonatomic) BOOL trojanMemIsStackFallback;
 @end
 @implementation RemoteCall
 @end
 static struct {
     __unsafe_unretained RemoteCall *proc;
-    bool lastMainDispatchSucceeded,lastMainReturnReadSucceeded,budgetExceeded,cleanupBudgetExceeded;
+    uint16_t mainCallCount,criticalCallCount;
+    bool lastMainDispatchSucceeded,lastMainReturnReadSucceeded,budgetExceeded,cleanupBudgetExceeded,criticalBudgetExceeded;
 } gEagleRuntimeCache;
 static bool reducedMotion=false,dropAnimation=false,throwAnimation=false,dropValues=false,dropDuration=false,dropContents=false,dropImage=false;
 static bool dropPromotion=false,dropRemoval=false,dropOldRemoval=false,exhaustOnFailure=false,normalBudgetExhausted=false,cleanupActive=false;
+static NSInteger oldRemovalFailureTag=0xEA729;
 static bool sawPredecessorDuringAnimation=false;
 static UIView *oldDuringAnimation;
 static NSUInteger normalCalls=0,cleanupCalls=0,scalarCalls=0,maxNormal=0,maxCleanup=0,mutationCalls=0;
+static NSUInteger stringBuffersAllocated=0,stringBuffersFreed=0;
+static NSInteger fixtureIOSMajor=18;
+static NSInteger rc_runtime_ios_major_version(void){return fixtureIOSMajor;}
+static bool criticalActive=false;
+static NSUInteger criticalCalls=0,mainViewCreates=0,mainRectWrites=0,directRectWrites=0;
+typedef struct { bool previous,active; } EagleRuntimeCriticalScope;
+static EagleRuntimeCriticalScope eagle_critical_scope_enter(RemoteCall *proc) {
+    (void)proc;EagleRuntimeCriticalScope scope={criticalActive,true};criticalActive=true;return scope;
+}
+static void eagle_critical_scope_leave(EagleRuntimeCriticalScope *scope){if(scope->active)criticalActive=scope->previous;}
 static NSMutableArray<NSString *> *traces;
 static void require(BOOL okay,NSString *message) {
     if(!okay){NSLog(@"FAIL: %@",message);fflush(stdout);exit(1);}
 }
 static uint64_t ID(id value){return (uint64_t)value;}
 static bool ready(RemoteCall *proc) {return proc && proc.healthy && !proc.lastCallTimedOut;}
+static bool eagle_read_object_class_name(RemoteCall *proc,uint64_t object,char *out,size_t capacity) {
+    if(!ready(proc)||!object||!out||!capacity)return false;
+    snprintf(out,capacity,"%s",class_getName(object_getClass((id)object)));return true;
+}
 static void eagle_aura_trace(const char *stage,const char *format,...) {
     va_list args;va_start(args,format);
     NSString *detail=[[[NSString alloc] initWithFormat:[NSString stringWithUTF8String:format] arguments:args] autorelease];
@@ -65,12 +88,17 @@ static uint64_t eagle_cached_class(RemoteCall *proc,const char *name) {(void)pro
 static uint64_t eagle_cached_NSString(RemoteCall *proc,const char *text) {(void)proc;return ID([NSString stringWithUTF8String:text]);}
 static bool receipt(RemoteCall *proc) {
     gEagleRuntimeCache.proc=proc;
-    bool allowed=ready(proc) && (!normalBudgetExhausted || cleanupActive) &&
-        (cleanupActive ? cleanupCalls<64 : normalCalls<180);
+    bool allowed=ready(proc) && (!normalBudgetExhausted || cleanupActive || criticalActive) &&
+        (cleanupActive ? cleanupCalls<64 : criticalActive ? criticalCalls<64 : normalCalls<180);
     gEagleRuntimeCache.lastMainDispatchSucceeded=allowed;
     gEagleRuntimeCache.lastMainReturnReadSucceeded=allowed;
-    if(!allowed&&cleanupActive)gEagleRuntimeCache.cleanupBudgetExceeded=true;
-    if(allowed){if(cleanupActive)cleanupCalls++;else normalCalls++;}
+    if(cleanupActive&&cleanupCalls>=64)gEagleRuntimeCache.cleanupBudgetExceeded=true;
+    if(!cleanupActive&&criticalActive&&criticalCalls>=64)gEagleRuntimeCache.criticalBudgetExceeded=true;
+    if(!cleanupActive&&!criticalActive&&(normalBudgetExhausted||normalCalls>=180)&&!allowed)
+        gEagleRuntimeCache.budgetExceeded=true;
+    if(allowed){if(cleanupActive)cleanupCalls++;else if(criticalActive)criticalCalls++;else normalCalls++;}
+    gEagleRuntimeCache.mainCallCount=(uint16_t)normalCalls;
+    gEagleRuntimeCache.criticalCallCount=(uint16_t)criticalCalls;
     return allowed;
 }
 static uint64_t localMessage(RemoteCall *proc,uint64_t object,const char *selector,
@@ -79,7 +107,8 @@ static uint64_t localMessage(RemoteCall *proc,uint64_t object,const char *select
     if(!main)scalarCalls++;
     if(!strncmp(selector,"set",3)||!strcmp(selector,"removeFromSuperview")||
         !strcmp(selector,"addSubview:")||!strcmp(selector,"bringSubviewToFront:")||
-        !strcmp(selector,"sendSubviewToBack:")||!strcmp(selector,"insertSubview:aboveSubview:"))mutationCalls++;
+        !strcmp(selector,"sendSubviewToBack:")||!strcmp(selector,"insertSubview:aboveSubview:")||
+        !strcmp(selector,"insertSubview:belowSubview:"))mutationCalls++;
     if(dropValues && !strcmp(selector,"setValues:"))return 0;
     if(dropContents && !strcmp(selector,"setContents:"))return 0;
     if(dropDuration && !strcmp(selector,"setValue:forKey:") && [(id)b isEqual:@"duration"])return 0;
@@ -93,15 +122,19 @@ static uint64_t localMessage(RemoteCall *proc,uint64_t object,const char *select
         ((id)object,sel_registerName(selector),a,b,c,d);
 }
 static uint64_t eagle_main_msg(RemoteCall *proc,uint64_t object,const char *selector,
-    uint64_t a,uint64_t b,uint64_t c,uint64_t d){return localMessage(proc,object,selector,a,b,c,d,true);}
+    uint64_t a,uint64_t b,uint64_t c,uint64_t d){
+    if(fixtureIOSMajor==27)require(NSThread.isMainThread,@"iOS27 fixture UIKit dispatch stays on main");
+    if(object==(uint64_t)UIView.class&&!strcmp(selector,"new"))mainViewCreates++;
+    return localMessage(proc,object,selector,a,b,c,d,true);}
 static bool eagle_main_send(RemoteCall *proc,uint64_t object,const char *selector,
     uint64_t a,uint64_t b,uint64_t c,uint64_t d) {
-    if(!ready(proc)||(!cleanupActive&&normalBudgetExhausted))return false;
+    if(!ready(proc)||(!cleanupActive&&!criticalActive&&normalBudgetExhausted))return false;
     if(dropPromotion && !strcmp(selector,"setTag:") && a==0xEA725) {
         dropPromotion=false;if(exhaustOnFailure){normalBudgetExhausted=true;gEagleRuntimeCache.budgetExceeded=true;}return false;
     }
-    if(dropOldRemoval && !strcmp(selector,"removeFromSuperview") && [(id)object tag]==0xEA729){dropOldRemoval=false;return false;}
-    eagle_main_msg(proc,object,selector,a,b,c,d);return ready(proc);
+    if(dropOldRemoval && !strcmp(selector,"removeFromSuperview") && [(id)object tag]==oldRemovalFailureTag){dropOldRemoval=false;return false;}
+    eagle_main_msg(proc,object,selector,a,b,c,d);
+    return ready(proc)&&gEagleRuntimeCache.lastMainDispatchSucceeded;
 }
 static uint64_t eagle_main_read(RemoteCall *proc,uint64_t object,const char *selector,
     uint64_t a,uint64_t b,uint64_t c,uint64_t d,bool *readOut) {
@@ -113,6 +146,15 @@ static uint64_t eagle_cached_safe_remote_msg(RemoteCall *proc,uint64_t object,co
     uint64_t a,uint64_t b,uint64_t c,uint64_t d){return localMessage(proc,object,selector,a,b,c,d,false);}
 static uint64_t remote_msg(RemoteCall *proc,uint64_t object,uint64_t selector,
     uint64_t a,uint64_t b,uint64_t c,uint64_t d){return localMessage(proc,object,sel_getName((SEL)selector),a,b,c,d,false);}
+static uint64_t remote_msg_with_four_CGFloats(RemoteCall *proc,uint64_t object,uint64_t selector,
+    CGFloat a,CGFloat b,CGFloat c,CGFloat d) {
+    if(!ready(proc)||!object)return 0;scalarCalls++;
+    return ((uint64_t(*)(id,SEL,CGFloat,CGFloat,CGFloat,CGFloat))objc_msgSend)((id)object,(SEL)selector,a,b,c,d);
+}
+static uint64_t remote_alloc_str(RemoteCall *proc,const char *text) {
+    if(!ready(proc)||!text)return 0;
+    char *copy=strdup(text);if(copy)stringBuffersAllocated++;return (uint64_t)copy;
+}
 static bool eagle_main_get_struct(RemoteCall *proc,uint64_t object,const char *selector,void *out,size_t length) {
     if(!receipt(proc)||!object)return false;
     NSMethodSignature *signature=[(id)object methodSignatureForSelector:sel_registerName(selector)];
@@ -121,20 +163,30 @@ static bool eagle_main_get_struct(RemoteCall *proc,uint64_t object,const char *s
     invocation.target=(id)object;invocation.selector=sel_registerName(selector);[invocation invoke];[invocation getReturnValue:out];return true;
 }
 static bool eagle_main_set_rect(RemoteCall *proc,uint64_t object,const char *selector,CGRect rect) {
-    if(!receipt(proc))return false;((void(*)(id,SEL,CGRect))objc_msgSend)((id)object,sel_registerName(selector),rect);return true;
+    if(!receipt(proc))return false;mainRectWrites++;
+    if(fixtureIOSMajor==27)require(NSThread.isMainThread,@"iOS27 CGRect mutation stays on main");
+    ((void(*)(id,SEL,CGRect))objc_msgSend)((id)object,sel_registerName(selector),rect);return true;
+}
+static void remote_setCGRect(RemoteCall *proc,uint64_t object,uint64_t selector,CGRect rect) {
+    (void)proc;directRectWrites++;((void(*)(id,SEL,CGRect))objc_msgSend)((id)object,(SEL)selector,rect);
 }
 static bool eagle_main_set_size(RemoteCall *proc,uint64_t object,const char *selector,CGSize size) {
     if(!receipt(proc))return false;((void(*)(id,SEL,CGSize))objc_msgSend)((id)object,sel_registerName(selector),size);return true;
 }
 static uint64_t eagle_remote_decimal(RemoteCall *proc,const char *text) {(void)proc;return ID([NSDecimalNumber decimalNumberWithString:[NSString stringWithUTF8String:text]]);}
 static bool eagle_cached_remote_responds(RemoteCall *proc,uint64_t object,const char *selector){return ready(proc)&&[(id)object respondsToSelector:sel_registerName(selector)];}
-static void localRelease(RemoteCall *proc,uint64_t object) {if(ready(proc))[(id)object release];}
-#define RemoteArbCall(proc,fn,object) localRelease(proc,object)
+static uint64_t localRetain(RemoteCall *proc,uint64_t object) {return ready(proc)?ID([(id)object retain]):0;}
+static uint64_t localRelease(RemoteCall *proc,uint64_t object) {if(ready(proc))[(id)object release];return 0;}
+static uint64_t localFree(RemoteCall *proc,uint64_t object) {if(ready(proc)&&object){free((void *)object);stringBuffersFreed++;}return 0;}
+#define EAGLE_FIXTURE_objc_retain localRetain
+#define EAGLE_FIXTURE_objc_release localRelease
+#define EAGLE_FIXTURE_free localFree
+#define RemoteArbCall(proc,fn,object) EAGLE_FIXTURE_##fn(proc,object)
 static void eagle_cleanup_scope_begin(RemoteCall *proc){(void)proc;cleanupActive=true;}
 static void eagle_cleanup_scope_end(RemoteCall *proc){(void)proc;cleanupActive=false;}
 static bool rc_runtime_is_ios16(void){return false;}
 static bool gEagleIOS16IslandRendererActive=false,gEagleIOS16DockRendererActive=false;
-static bool eagle_island_main_invocation(void){return false;}
+static bool eagle_island_main_invocation(void){return fixtureIOSMajor==27;}
 static uint64_t eagle_remote_rgba(RemoteCall *proc,int r,int g,int b,CGFloat a) {require(NO,@"New Dock styles never use the float RGBA constructor");return 0;}
 static bool fixtureReduceMotion(void){return reducedMotion;}
 #define UIAccessibilityIsReduceMotionEnabled fixtureReduceMotion
@@ -157,11 +209,20 @@ static uint64_t eagle_build_remote_image(RemoteCall *proc,NSData *data,const cha
 static bool eagle_install_dock_gallery_texture(RemoteCall *proc,uint64_t layer,int mode){return false;}
 static void eagle_add_island_pulse(RemoteCall *proc,uint64_t layer){}
 static bool eagle_verify_island_pulse(RemoteCall *proc,uint64_t layer){return true;}
+@interface SBIconListView:UIView
+@end
+@implementation SBIconListView
+@end
+@interface SBDockIconListView:SBIconListView
+@end
+@implementation SBDockIconListView
+@end
 @interface FixtureDock:UIView
 @property(nonatomic,retain) UIView *backgroundView;
+@property(nonatomic,retain) UIView *dockListView;
 @end
 @implementation FixtureDock
-- (void)dealloc {[_backgroundView release];[super dealloc];}
+- (void)dealloc {[_backgroundView release];[_dockListView release];[super dealloc];}
 @end
 '''
 
@@ -291,6 +352,120 @@ static void checkOld(UIView *host,NSArray *order,UIView *oldOutline,UIView *oldG
     require(oldOutline.superview==host&&oldGlow.superview==host&&oldOutline.tag==kEagleDockAuraTag&&oldGlow.tag==kEagleDockAuraGlowTag,@"Previous tags and parents preserved");
     require(oldOutline.layer.zPosition==2200&&oldGlow.layer.zPosition==-1,@"Previous Glow/Gallery zPositions remain byte-identical");
 }
+static void checkIOS27OwnedPair(UIView *host,NSUInteger stockCount) {
+    NSUInteger counts[6]={0};
+    for(UIView *view in host.subviews)if(view.tag>=0xEA725&&view.tag<=0xEA72A)counts[view.tag-0xEA725]++;
+    require(counts[0]==1&&counts[1]==1&&!counts[2]&&!counts[3]&&!counts[4]&&!counts[5]&&
+        host.subviews.count==stockCount+2,@"A real reapply leaves one exact committed pair, no duplicate/staging/rollback views");
+}
+static void checkIOS27Sequence(RemoteCall *proc,UIView *host,UIView *icons,
+                               const int *modes,NSUInteger modeCount,
+                               NSUInteger preload,NSUInteger extraStock,
+                               bool rejectLast,NSUInteger expectedLastCritical) {
+    clearOwned(host);
+    NSMutableArray<UIView *> *stock=[NSMutableArray array];
+    for(NSUInteger index=0;index<extraStock;index++) {
+        UIView *view=[[[UIView alloc] initWithFrame:CGRectZero] autorelease];
+        view.tag=100+(NSInteger)index;[host addSubview:view];[stock addObject:view];
+    }
+    // Clean once per independent scenario; each operation sees its real predecessor.
+    for(NSUInteger step=0;step<modeCount;step++) {
+        int mode=modes[step];
+        NSArray *before=[host.subviews copy]; // Retains previous views across successful retirement.
+        UIView *oldOutline=[host viewWithTag:kEagleDockAuraTag];
+        UIView *oldGlow=[host viewWithTag:kEagleDockAuraGlowTag];
+        CGRect oldFrame=oldOutline.frame;
+        UIColor *oldColor=oldOutline.backgroundColor;
+        NSArray *oldAnimationKeys=[oldOutline.layer.animationKeys copy];
+        UIView *nativeList=[(FixtureDock *)host dockListView],*nativeParent=nativeList.superview;
+        CGRect nativeFrame=nativeList.frame;CGFloat nativeZ=nativeList.layer.zPosition,nativeAlpha=nativeList.alpha;
+        BOOL nativeHidden=nativeList.hidden;
+        NSArray *nativeContents=[[nativeList.subviews copy] autorelease];
+        normalCalls=preload;cleanupCalls=scalarCalls=mutationCalls=criticalCalls=0;
+        mainViewCreates=mainRectWrites=directRectWrites=0;
+        gEagleRuntimeCache.budgetExceeded=false;gEagleRuntimeCache.cleanupBudgetExceeded=false;
+        gEagleRuntimeCache.criticalBudgetExceeded=false;
+        NSUInteger traceStart=traces.count;
+        UIColor *color=step%2?UIColor.systemBlueColor:UIColor.systemRedColor;
+        int result=eagle_aura_apply_dock_ios26(proc,ID(host),ID(color),ID(color),mode,255,59,48);
+        printf("iOS27 reapply preload=%lu extraStock=%lu step=%lu mode=%d result=%d normal=%lu/180 critical=%lu/64 cleanup=%lu/64 budget=%d\n",
+            (unsigned long)preload,(unsigned long)extraStock,(unsigned long)step,mode,result,
+            (unsigned long)normalCalls,(unsigned long)criticalCalls,(unsigned long)cleanupCalls,gEagleRuntimeCache.budgetExceeded);
+        require(normalCalls<=180&&criticalCalls<=64&&cleanupCalls<=64&&!criticalActive&&!cleanupActive,
+            @"Every reapply respects existing budgets and unwinds both nested scopes");
+        maxNormal=MAX(maxNormal,normalCalls);maxCleanup=MAX(maxCleanup,cleanupCalls);
+        bool rejecting=rejectLast&&step==modeCount-1;
+        if(rejecting) {
+            require(result==-21&&gEagleRuntimeCache.budgetExceeded&&normalCalls==180&&criticalCalls==0,
+                @"A Rainbow too expensive before verification reservation must reject safely");
+            require([host.subviews isEqualToArray:before]&&oldOutline.superview==host&&oldGlow.superview==host&&
+                [host viewWithTag:kEagleDockAuraTag]==oldOutline&&[host viewWithTag:kEagleDockAuraGlowTag]==oldGlow&&
+                CGRectEqualToRect(oldOutline.frame,oldFrame)&&[oldOutline.backgroundColor isEqual:oldColor]&&
+                [(oldOutline.layer.animationKeys?:@[]) isEqualToArray:(oldAnimationKeys?:@[])]&&
+                nativeList.superview==nativeParent&&CGRectEqualToRect(nativeList.frame,nativeFrame)&&
+                nativeList.layer.zPosition==nativeZ&&nativeList.alpha==nativeAlpha&&nativeList.hidden==nativeHidden&&
+                [nativeList.subviews isEqualToArray:nativeContents],
+                @"Budget rejection preserves the actual previous pair, order, geometry, color, motion and native icon contents");
+            bool rejectedPhase=false,verifiedRollback=false;
+            for(NSUInteger index=traceStart;index<traces.count;index++) {
+                NSString *line=traces[index];
+                if([line containsString:@"ios26.dock.reject phase=candidate.style"])rejectedPhase=true;
+                if([line containsString:@"ios26.dock.rollback verified=1"])verifiedRollback=true;
+            }
+            require(rejectedPhase&&verifiedRollback,@"Budget rejection reports its real phase and verifies rollback");
+            checkIOS27OwnedPair(host,extraStock+1);
+            [oldAnimationKeys release];[before release];
+            continue;
+        }
+        require(result==1&&!gEagleRuntimeCache.budgetExceeded&&!gEagleRuntimeCache.criticalBudgetExceeded,
+            @"iOS27 repeated exact-host Dock transaction commits without exhausting either budget");
+        UIView *outline=[host viewWithTag:kEagleDockAuraTag];
+        UIView *glow=[host viewWithTag:kEagleDockAuraGlowTag];
+        require(mainViewCreates==2&&mainRectWrites>=2&&directRectWrites==0,
+            @"iOS27 creates both UIViews and writes their CGRects only through main wrappers");
+        require(outline&&glow&&outline.superview==host&&glow.superview==host&&
+            oldOutline.superview==nil&&oldGlow.superview==nil,
+            @"iOS27 stages, verifies, promotes both candidates and retires the previous pair");
+        require(CGRectEqualToRect(outline.frame,CGRectMake(15,-3,363,102.333333))&&
+            outline.layer.cornerRadius==40&&[outline.layer.cornerCurve isEqual:kCACornerCurveContinuous]&&
+            [host.subviews indexOfObject:outline]<[host.subviews indexOfObject:icons],
+            @"iOS27 transaction retains measured Dock geometry, curve and icons above the body");
+        require(outline.layer.animationKeys.count==(mode==39?3:0)&&
+            glow.layer.animationKeys.count==(mode==39?2:0),
+            @"iOS27 Glow remains static and Rainbow verifies all five real CALayer animations");
+        if(mode==38||mode==39)require([outline.backgroundColor isEqual:color],@"A theme switch keeps the newly requested body color");
+        checkIOS27OwnedPair(host,extraStock+1);
+        for(UIView *view in stock)require(view.superview==host,@"Reapply preserves every stock child");
+        if(step==modeCount-1&&expectedLastCritical)require(criticalCalls==expectedLastCritical,
+            @"The maximum-child transaction stays within the measured critical-call bound");
+        [oldAnimationKeys release];[before release];
+    }
+    clearOwned(host);for(UIView *view in stock)[view removeFromSuperview];
+    require([host.subviews isEqualToArray:@[icons]],@"Independent scenarios leave the original icon hierarchy intact");
+}
+static void checkIOS27Transaction(RemoteCall *proc,UIView *host,UIView *icons) {
+    fixtureIOSMajor=27;
+    const int cycle[]={38,39,38,1,4,39};
+    const int pair[]={38,39};
+    checkIOS27Sequence(proc,host,icons,cycle,6,0,0,false,0);
+    checkIOS27Sequence(proc,host,icons,pair,2,30,0,false,39);
+    // Native icon-plane verification consumes real normal-call headroom.
+    // These original dense+preload cases must keep their old appearance when
+    // that headroom is insufficient, rather than exceeding either ceiling.
+    checkIOS27Sequence(proc,host,icons,pair,2,30,5,true,0);
+    checkIOS27Sequence(proc,host,icons,pair,2,18,11,true,0);
+    checkIOS27Sequence(proc,host,icons,pair,2,30,11,true,0);
+    checkIOS27Sequence(proc,host,icons,pair,2,0,11,false,61);
+    UIView *branch=[[[UIView alloc] initWithFrame:host.bounds] autorelease];
+    [host addSubview:branch];[branch addSubview:icons];
+    checkIOS27Sequence(proc,host,branch,pair,2,0,11,false,64);
+    [host addSubview:icons];[branch removeFromSuperview];
+    clearOwned(host);fixtureIOSMajor=18;
+    normalCalls=cleanupCalls=criticalCalls=0;
+    gEagleRuntimeCache.budgetExceeded=false;gEagleRuntimeCache.cleanupBudgetExceeded=false;
+    gEagleRuntimeCache.criticalBudgetExceeded=false;
+    puts("PASS: iOS27 repeated Glow/Rainbow/classic transactions;preload30 succeeds at180/39;all original dense+preload cases reject safely with pair/icons preserved;16-child direct/nested staging succeeds at61/64 and64/64;unchanged normal180/critical64/cleanup64 ceilings");
+}
 static void recovery(RemoteCall *proc,UIView *host,UIView *material,FixtureDock *owner,UIView *icons,UIColor *color) {
     const NSInteger tags[]={0xEA725,0xEA726,0xEA727,0xEA728,0xEA729,0xEA72A};
     bool rainbow=true;int result=0;CGRect stockFrame=material.frame;
@@ -355,8 +530,8 @@ static void recovery(RemoteCall *proc,UIView *host,UIView *material,FixtureDock 
     UIView *material=[[[UIView alloc] initWithFrame:CGRectMake(15,1,363,102.333333)] autorelease];
     material.layer.cornerRadius=40;material.layer.cornerCurve=kCACornerCurveContinuous;
     owner.backgroundView=material;[owner addSubview:material];
-    UIView *host=[[[UIView alloc] initWithFrame:CGRectMake(0,4,393,100)] autorelease];[owner addSubview:host];
-    UIView *icons=[[[UIView alloc] initWithFrame:host.bounds] autorelease];[host addSubview:icons];
+    FixtureDock *host=[[[FixtureDock alloc] initWithFrame:CGRectMake(0,4,393,100)] autorelease];[owner addSubview:host];
+    UIView *icons=[[[SBIconListView alloc] initWithFrame:host.bounds] autorelease];[host addSubview:icons];host.dockListView=icons;
     EagleAuraDockMaterial measured=eagle_aura_dock_material(proc,ID(host));
     require(measured.verified&&CGRectEqualToRect(measured.geometry.frame,CGRectMake(15,-3,363,102.333333))&&measured.geometry.cornerRadius==40,@"Stock material is measured through direct parent and translated exactly");
     host.clipsToBounds=YES;
@@ -368,6 +543,7 @@ static void recovery(RemoteCall *proc,UIView *host,UIView *material,FixtureDock 
     require(!eagle_dock_aura_geometry_resolve(CGRectMake(0,0,NAN,100),40,CGPointZero,CGSizeMake(393,852),&geometry),@"Nonfinite geometry rejected");
     CGPoint translation=CGPointZero;
     require(!eagle_dock_aura_owner_translation(host.frame,host.bounds,CGAffineTransformMakeScale(.9,.9),&translation),@"Unproven transformed parent conversion rejected");
+    checkIOS27Transaction(proc,host,icons);
     bool rainbow=true;int result=0;UIColor *color=UIColor.systemPinkColor;
     UIView *oldOutline=nil,*oldGlow=nil;oldPair(host,&oldOutline,&oldGlow);
     NSArray *before=[[host.subviews copy] autorelease];
@@ -436,6 +612,7 @@ static void recovery(RemoteCall *proc,UIView *host,UIView *material,FixtureDock 
             id current=eagle.layer.presentationLayer.contents;
             require(current&&![pixels((CGImageRef)current) isEqualToData:pixels((CGImageRef)poster)],@"Real EagleDock presentation contents change after a render interval");
             printf("UI budget: installer normal maximum=%lu/180 cleanup maximum=%lu/64;scalar calls are counted separately\n",(unsigned long)maxNormal,(unsigned long)maxCleanup);
+            require(stringBuffersAllocated==stringBuffersFreed,@"All owned constructor C strings are freed without changing UI budgets");
             puts("PASS: production Dock full Glow/Rainbow/Eagle40;realCALayercontinuous/circularshape;opaquewhitebody;fullperimeter movingdots;bounded32MiB raster;0/50/100blackshadowopacity;mandatory49framecontents presentation;ReduceMotion;oldstyles/order/z/Restore preserved;local UIKit only");
             fflush(stdout);exit(0);
         });
@@ -462,6 +639,16 @@ def main():
     helpers = SOURCE[start:end]
     frames = ROOT / "EagleSources/EagleAdapters/AuraStudio/EagleDockSignatureFrames.m"
     code = PREFIX + "\n" + frames.with_suffix('.h').read_text() + "\n" + HEADER.read_text() + "\n"
+    code += function("static bool eagle_main_responds(") + "\n"
+    retain_start = SOURCE.index("typedef struct {\n    __unsafe_unretained RemoteCall *proc;\n    uint64_t object;")
+    retain_end = SOURCE.index("} EagleRemoteRetainScope;", retain_start) + len("} EagleRemoteRetainScope;")
+    code += SOURCE[retain_start:retain_end] + "\n"
+    code += function("static void eagle_remote_retain_scope_leave(") + "\n"
+    for marker in ("static uint64_t eagle_dock_gallery_owned_string(",
+                   "static bool eagle_dock_gallery_set_owned_animation_decimal(",
+                   "static uint64_t eagle_aura_owned_decimal(",
+                   "static uint64_t eagle_aura_owned_rgba("):
+        code += function(marker) + "\n"
     shared_start = SOURCE.index("static __thread int gEagleAuraShadowIntensity")
     shared_end = SOURCE.index("int ptrace(", shared_start)
     code += SOURCE[shared_start:shared_end] + "\n"
@@ -471,6 +658,9 @@ def main():
     code += function("static bool eagle_aura_is_solid_dock_mode(") + "\n"
     for marker in ("static bool eagle_remote_objects_equal(",
                    "static bool eagle_set_remote_decimal_value(",
+                   "static bool eagle_set_decimal_layer_value(",
+                   "static bool eagle_set_cgfloat_layer_value(",
+                   "static bool eagle_perform_island_update(",
                    "static uint64_t eagle_dock_palette_color(",
                    "static uint64_t eagle_aura_palette_values(",
                    "static bool eagle_add_aura_palette(",
@@ -487,12 +677,48 @@ def main():
         code += function(marker) + "\n"
     code += function("eagle_aura_restore_previous_dock_pair(")
     code = code.replace("eagle_aura_restore_previous_dock_pair(RemoteCall", "static bool eagle_aura_restore_previous_dock_pair(RemoteCall", 1)
+    children_start = SOURCE.index("typedef struct {\n    __unsafe_unretained RemoteCall *proc;\n    uint64_t snapshot;")
+    children_end = SOURCE.index("} EagleAuraDockChildren;", children_start) + len("} EagleAuraDockChildren;")
+    code += SOURCE[children_start:children_end] + "\n"
     code += "\n" + helpers
-    code += function("static bool eagle_aura_install_working_dock_overlay(") + "\n" + dock + "\n" + MAIN
+    code += function("static bool eagle_aura_install_working_dock_overlay(") + "\n" + dock + "\n"
+    for marker in ("static bool eagle_aura_is_dock_tag(",
+                   "static bool eagle_aura_assign_dock_child(",
+                   "static uint64_t eagle_aura_owned_child_with_tag(",
+                   "static void eagle_aura_remove_overlay(",
+                   "static void eagle_aura_trace_module_exception(",
+                   "static bool eagle_aura_view_is_detached(",
+                   "static bool eagle_aura_ios26_dock_view_matches(",
+                   "static bool eagle_aura_ios26_restore_prior_dock_view(",
+                   "static uint64_t eagle_aura_ios26_dock_read(",
+                   "static EagleAuraDockChildren eagle_aura_ios26_read_dock_children(",
+                   "static bool eagle_aura_install_overlay(",
+                   "static int eagle_aura_apply_dock_ios26("):
+        if marker == "static int eagle_aura_apply_dock_ios26(":
+            reader = function("static EagleAuraDockChildren eagle_aura_ios26_read_dock_children(")
+            plane_start = SOURCE.index(reader) + len(reader)
+            plane_end = SOURCE.index("// Restore must accept duplicate Eagle tags", plane_start)
+            code += SOURCE[plane_start:plane_end] + "\n"
+        code += function(marker) + "\n"
+    snapshot_start = SOURCE.index("typedef struct {\n    __unsafe_unretained RemoteCall *proc;\n    uint64_t views[16];")
+    snapshot_end = SOURCE.index("} EagleAuraIOS26DockSnapshot;", snapshot_start) + len("} EagleAuraIOS26DockSnapshot;")
+    code += SOURCE[snapshot_start:snapshot_end] + "\n"
+    for marker in ("static void eagle_aura_ios26_dock_snapshot_release(",
+                   "eagle_aura_ios26_dock_snapshot(RemoteCall",
+                   "static uint64_t eagle_aura_dock_restore_canvas(",
+                   "static int eagle_aura_restore_dock_ios27(",
+                   "static int eagle_aura_restore_dock_ios26("):
+        body = function(marker)
+        if marker.startswith("eagle_aura_ios26_dock_snapshot("):
+            body = "static EagleAuraIOS26DockSnapshot\n" + body
+        code += body + "\n"
+    code += MAIN
     with tempfile.TemporaryDirectory(prefix="eagle-dock-filled-") as directory:
         work = Path(directory)
         app = work / "DockFilledQA.app"
         app.mkdir()
+        for name, path in EXTRA_BUNDLE_FILES.items():
+            shutil.copy2(path, app / name)
         source = work / "Fixture.m"
         source.write_text(code)
         (app / "Info.plist").write_bytes(plistlib.dumps({

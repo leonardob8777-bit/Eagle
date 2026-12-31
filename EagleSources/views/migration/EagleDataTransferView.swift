@@ -79,6 +79,15 @@ struct EagleDataTransferView: View {
                           "El traslado copia los datos guardados dentro de Eagle. Los archivos externos y los permisos de acceso no se transfieren automáticamente. Guarda el archivo de traslado en un lugar privado."))
             }
 
+            if mode == .welcome {
+                Section {
+                    EagleCompatibilityList(text: text)
+                        .padding(.vertical, 4)
+                } header: {
+                    Text(text("Eagle compatibility", "Compatibilidad de Eagle"))
+                }
+            }
+
             if busy {
                 Section {
                     HStack(spacing: 12) {
@@ -224,6 +233,90 @@ struct EagleDataTransferView: View {
     private func finishExportPresentation() {
         exportLease?.cleanup()
         exportLease = nil
+    }
+}
+
+/// The iOS versions where Eagle can Prepare, for people to read. It decides nothing: the app's own
+/// checks (`eagleSupportAssessment` and the iOS 27 routes) do. Update it when those ranges change.
+/// Shown on the first-launch window and in Updates.
+struct EagleCompatibilityList: View {
+    let text: (_ english: String, _ spanish: String) -> String
+
+    private struct Entry: Identifiable {
+        let range: String
+        let detail: String?
+        var id: String { range }
+    }
+
+    var body: some View {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        VStack(alignment: .leading, spacing: 20) {
+            Text(text("Your iOS version", "Tu versión de iOS") +
+                 ": \(version.majorVersion).\(version.minorVersion)" +
+                 (version.patchVersion > 0 ? ".\(version.patchVersion)" : ""))
+                .font(.subheadline.weight(.semibold))
+            group(text("Compatible", "Compatible"), .green, [
+                Entry(range: "iOS 17.0 – 18.7.1", detail: nil),
+                Entry(range: "iOS 26.0 – 26.0.1", detail: text(
+                    "Except the iPhone 17 family, iPhone Air and iPad Pro (M5).",
+                    "Excepto la familia iPhone 17, iPhone Air y iPad Pro (M5)."))
+            ])
+            group(text("Compatible, experimental", "Compatible, experimental"), .orange, [
+                Entry(range: text("iOS 16 (all versions)", "iOS 16 (todas las versiones)"), detail: nil),
+                Entry(range: "iOS 27.0 – 27.0.1", detail: text(
+                    "On 27.0.1, not yet on iPhone SE (2nd generation), iPhone 15 Pro Max or iPhone 18 Pro.",
+                    "En 27.0.1, todavía no en iPhone SE (2.ª generación), iPhone 15 Pro Max ni iPhone 18 Pro.")),
+                Entry(range: "iOS 27.1", detail: text(
+                    "iPhone Duo only, depending on the exact build.",
+                    "Solo iPhone Duo, según la compilación exacta.")),
+                Entry(range: "iOS 27.2 – 27.2.1", detail: text(
+                    "On 27.2.1, not yet on iPhone 11, iPhone 11 Pro, iPhone SE (2nd generation) or iPad mini (A17 Pro).",
+                    "En 27.2.1, todavía no en iPhone 11, iPhone 11 Pro, iPhone SE (2.ª generación) ni iPad mini (A17 Pro)."))
+            ])
+            group(text("Not compatible", "No compatible"), .red, [
+                Entry(range: text("iOS 15 and earlier", "iOS 15 y anteriores"), detail: nil),
+                Entry(range: text("iOS 18.7.2 and later iOS 18", "iOS 18.7.2 y posteriores de iOS 18"), detail: nil),
+                Entry(range: text("iOS 26.0.2 and later iOS 26", "iOS 26.0.2 y posteriores de iOS 26"), detail: nil),
+                Entry(range: text("iOS 27.3 and later", "iOS 27.3 y posteriores"), detail: text(
+                    "Not ready for most models yet.",
+                    "Todavía no está listo para la mayoría de los modelos."))
+            ])
+            Text(text(
+                "Experimental means it can fail or restart the device. Restarts have been reported on iPhone 18 Pro Max. On iOS 27, Eagle needs internet the first time to check your exact model.",
+                "Experimental significa que puede fallar o reiniciar el dispositivo. Se han reportado reinicios en iPhone 18 Pro Max. En iOS 27, Eagle necesita internet la primera vez para comprobar tu modelo exacto."))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func group(_ title: String, _ color: Color, _ entries: [Entry]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(color)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(entries) { entry in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Circle()
+                        .fill(color)
+                        .frame(width: 8, height: 8)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(entry.range)
+                            .font(.subheadline.weight(.medium))
+                        if let detail = entry.detail {
+                            Text(detail)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
     }
 }
 

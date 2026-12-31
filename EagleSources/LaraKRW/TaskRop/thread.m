@@ -14,6 +14,7 @@
 #import "../krw_bridge.h"
 #import "../lk_utils.h"
 #import "../lk_offsets.h"
+#include "../offsets_profile.h"
 
 // xnu-10002.81.5/osfmk/kern/ast.h
 #define AST_GUARD               0x1000
@@ -25,7 +26,11 @@
 #define OS_REASON_GUARD         23
 
 // 27.0 thread machine fields (validated in slopius/80_remotecall_offsets.md)
-#define THREAD_MACHINE_CPUDATAP_OFF     0x1b8
+static inline uint32_t thread_machine_cpudatap_off(void) {
+    if (gProfileExtra.remote_call_valid && gProfileExtra.rc_thread_machine_CpuDatap) return gProfileExtra.rc_thread_machine_CpuDatap;
+    return gProfileExtra.thread_machine_cpudatap ? gProfileExtra.thread_machine_cpudatap : 0x1b8U;
+}
+#define THREAD_MACHINE_CPUDATAP_OFF     thread_machine_cpudatap_off()
 #define CPU_ACTIVE_THREAD_OFF           0x30
 #define CPU_PENDING_AST_OFF             0x4c
 

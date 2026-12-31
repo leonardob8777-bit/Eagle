@@ -52,8 +52,9 @@ BRIDGES = ['''private var artworks: [IslandGalleryArtwork] {
 CURRENT_BRIDGES = BRIDGES.copy()
 CURRENT_BRIDGES[1] = CURRENT_BRIDGES[1].replace(
     "        EagleIslandGalleryCollection.visible(",
-    "        // Most liked first.\n        likes.sortedByLikes(EagleIslandGalleryCollection.visible("
-).replace("        )\n    }", "        ), .island, id: \\.id)\n    }")
+    "        // The saved ones are read once, not for every artwork. Most liked first.\n"
+    "        let saved = favorites\n        return likes.sortedByLikes(EagleIslandGalleryCollection.visible("
+).replace("        )\n    }", "        ), .island, id: \\.id)\n    }").replace("favorites: { favorites }", "favorites: { saved }")
 
 
 def originals():
@@ -123,7 +124,7 @@ def verify_sources(repo):
     mutations = [
         (0, "themes: { liveThemes }", "themes: { [] }"),
         (0, "search: { search }", 'search: { "" }'),
-        (0, "filter: { filter },\n            favorites: { favorites }", "filter: { filter },\n            favorites: { [] }"),
+        (0, "filter: { filter },\n            favorites: { saved }", "filter: { filter },\n            favorites: { [] }"),
         (0, "activeArtworkID: { activeArtwork?.id }", "activeArtworkID: { nil }"),
         (0, "readActiveLiveID: { activeLiveID }", 'readActiveLiveID: { "singularity-live" }'),
         (0, "eagle.islandGallery.selectedStyle", "eagle.islandGallery.selectedStyleV2"),

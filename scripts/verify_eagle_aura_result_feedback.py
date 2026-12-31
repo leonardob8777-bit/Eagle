@@ -272,9 +272,52 @@ def project_shadow_access_122(adapter):
     return adapter
 
 
+def project_battery_placeholder_149(source):
+    """Reverse only reviewed editor retirement and contextual style labels.
+
+    Actual selection migration and locked routing run in the Battery UI test;
+    historical session/native comparisons retain their original strict guards.
+    """
+    migration = '''private func dismissRetiredBatteryEditor() {
+        guard editingBattery else { return }
+        editingBattery = false
+        editingIcons = false
+        selectedTarget = .dock
+    }'''
+    titles = '''private func modeTitle(_ mode: AuraStudioMode, for target: AuraStudioTarget) -> String {
+        guard mode == .glow else { return mode.title }
+        return target == .island
+            ? EagleLocalization.text(en: "Island Glow", es: "Brillo de Island")
+            : EagleLocalization.text(en: "Dock Glow", es: "Brillo del Dock")
+    }'''
+    assert declaration(source, 'private func dismissRetiredBatteryEditor()') == migration
+    assert declaration(source, 'private func modeTitle(_ mode:') == titles
+    source = replace_once(source, '    /// Retire only the saved editor selection; active profiles stay intact.\n    ' + migration + '\n\n', '')
+    source = replace_once(source, '    ' + titles + '\n\n', '')
+    source = replace_once(source, '            dismissRetiredBatteryEditor()\n', '            if editingBattery { editingIcons = false }\n')
+    source = replace_once(source, 'if !editingIcons || !mgr.dsready {', 'if (!editingIcons && !editingBattery) || !mgr.dsready {')
+    line = '            HomeIconNeonView(embedded: true, tabs: AnyView(surfaceProfilesCard), note: AnyView(safetyNote), onOperationChange: { childIsApplying = $0 })\n'
+    source = replace_once(source, line + '        } else {', line + '        } else if editingBattery {\n            BatteryAuraView(embedded: true, tabs: AnyView(surfaceProfilesCard), note: AnyView(safetyNote), onOperationChange: { childIsApplying = $0 })\n        } else {')
+    for current, previous in [
+        ('modeTitle: { modeTitle(mode(for: $0), for: $0) }', 'modeTitle: { mode(for: $0).title }'),
+        ('modeTitle: { modeTitle(selectedMode, for: selectedTarget) }', 'modeTitle: { selectedMode.title }'),
+        ('modeTitle: { modeTitle($0, for: target) }', 'modeTitle: { $0.title }'),
+        ('Text(modeTitle(mode, for: selectedTarget)).tag(mode)', 'Text(mode.title).tag(mode)'),
+    ]:
+        source = replace_once(source, current, previous)
+    assert source.count('modeTitle: { modeTitle($0, for: selectedTarget) }') == 2
+    source = source.replace('modeTitle: { modeTitle($0, for: selectedTarget) }', 'modeTitle: { $0.title }')
+    assert source.count('\\(modeTitle(selectedMode, for: selectedTarget))') == 2
+    source = source.replace('\\(modeTitle(selectedMode, for: selectedTarget))', '\\(selectedMode.title)')
+    card = declaration(source, 'private var surfaceProfilesCard:')
+    localized = '            localizedText: { EagleLocalization.text(en: $0, es: $1) }'
+    source = replace_once(source, card, replace_once(card, localized, localized + ',\n            readEditingBattery: { editingBattery },\n            writeEditingBattery: { editingBattery = $0 }'))
+    return source
+
+
 def read_aura_view(repo):
     """Project the current access and text calls onto the historical source fixtures."""
-    source = (repo / VIEW).read_text()
+    source = project_battery_placeholder_149((repo / VIEW).read_text())
     assert "LaraL10n" not in source, "Aura Studio uses the legacy localization name"
     # Reviewed diagnostics identity only: the renderer/control-flow comparison
     # still uses its frozen public label below.

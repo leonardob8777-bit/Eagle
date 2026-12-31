@@ -2,6 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct EagleCompatibilityCenterView: View {
+    @ObservedObject private var prepareAvailability = EaglePrepareAvailability.shared
     @ObservedObject private var accessManager = EagleAccessManager.shared
     @ObservedObject private var passcodeAccess = EaglePasscodeScreenAccess.legacy(manager: .shared)
     @ObservedObject private var walletAccess = EagleWalletCardAccess.live
@@ -17,6 +18,10 @@ struct EagleCompatibilityCenterView: View {
 
     private var support: EagleSupportAssessment {
         eagleSupportAssessment()
+    }
+
+    private var preparePresentation: EaglePreparePresentation {
+        prepareAvailability.presentation
     }
 
     private var providerAdmission: EagleProviderFeatureAdmission {
@@ -76,6 +81,16 @@ struct EagleCompatibilityCenterView: View {
         )
         features.terminusIntegrationPending = providerAdmission.provider == .terminus
         features.islandHardwareAbsent = island.availability == .unsupported
+        let effects = EagleSupportSnapshot.effectPresentation(
+            manager: accessManager,
+            version: ProcessInfo.processInfo.operatingSystemVersion,
+            simulator: simulator, support: support,
+            modelIdentifier: island.modelIdentifier
+        )
+        features.dockPresentation = effects.dock
+        features.islandPresentation = effects.island
+        features.auraPresentation = effects.aura
+        features.walletDiscoveryReady = !simulator && walletAccess.canDiscover
         return features
     }
 
@@ -199,7 +214,7 @@ struct EagleCompatibilityCenterView: View {
                 EagleLocalization.text(en: "Apply Wallet artwork", es: "Aplicar diseños de Wallet"),
                 status: features.walletArtwork,
                 overrideValue: walletAccess.providerIdentifier == "hotd0g-card" &&
-                    !walletAccess.canMutate && !island.isSimulator
+                    !walletAccess.canDiscover && !island.isSimulator
                     ? alternativeFileStatus : nil
             )
             DisclosureGroup {
@@ -378,7 +393,7 @@ struct EagleCompatibilityCenterView: View {
                 en: "Each feature checks its own requirements. Applying and restoring need separate device tests.",
                 es: "Cada función comprueba sus requisitos. La aplicación y la restauración se prueban por separado en el dispositivo."
             ))
-            if [16, 26].contains(ProcessInfo.processInfo.operatingSystemVersion.majorVersion) {
+            if [16, 26, 27].contains(ProcessInfo.processInfo.operatingSystemVersion.majorVersion) {
                 Text(EagleLocalization.text(
                     en: "On this iOS release, a SpringBoard receipt does not confirm the visible result. Check Apply and Restore on the device and share a diagnostic report if either fails.",
                     es: "En esta versión de iOS, una respuesta de SpringBoard no confirma el resultado visible. Comprueba Aplicar y Restaurar en el dispositivo y comparte un reporte de diagnóstico si fallan."
@@ -404,7 +419,8 @@ struct EagleCompatibilityCenterView: View {
         status: EagleCompatibilityFeatures.Status,
         overrideValue: String? = nil
     ) -> some View {
-        statusRow(title: title, value: overrideValue ?? featureStatusTitle(status), works: status == .checksRequired)
+        statusRow(title: title, value: overrideValue ?? featureStatusTitle(status),
+                  works: status == .checksRequired, color: featureStatusColor(status))
     }
 
     private var alternativeFileStatus: String {
@@ -431,16 +447,37 @@ struct EagleCompatibilityCenterView: View {
             return EagleLocalization.text(en: "Import and Restore paused", es: "Importar y Restaurar en pausa")
         case .nativeIntegrationPending:
             return EagleLocalization.text(en: "Native integration pending", es: "Integración nativa pendiente")
+        case .checkingCompatibility:
+            return EagleLocalization.text(en: "Checking compatibility…", es: "Comprobando compatibilidad…")
+        case .compatibilityUnverified:
+            return EagleLocalization.text(en: "Compatibility not verified", es: "Compatibilidad sin verificar")
+        case .islandHardwareUnverified:
+            return EagleLocalization.text(en: "Island hardware not verified", es: "Hardware de Island sin verificar")
+        case .safetyLocked:
+            return EagleLocalization.text(en: "Safety lock active", es: "Bloqueo de seguridad activo")
+        case .readOnlyFiles:
+            return EagleLocalization.text(en: "Read access verified; editing not verified", es: "Lectura verificada; edición sin verificar")
+        }
+    }
+
+    private func featureStatusColor(_ status: EagleCompatibilityFeatures.Status) -> Color {
+        switch status {
+        case .checksRequired: return .green
+        case .checkingCompatibility, .compatibilityUnverified, .islandHardwareUnverified,
+             .readOnlyFiles, .experimental, .experimentalPaused, .nativeIntegrationPending:
+            return .orange
+        case .safetyLocked: return .red
+        default: return .secondary.opacity(0.4)
         }
     }
 
     /// What it is, how it is and, at a glance, whether it can be used here.
-    private func statusRow(title: String, value: String, works: Bool) -> some View {
+    private func statusRow(title: String, value: String, works: Bool, color: Color? = nil) -> some View {
         HStack(spacing: 12) {
             SettingsRowLabel(title, detail: value)
             Spacer(minLength: 12)
             Circle()
-                .fill(works ? Color.green : Color.secondary.opacity(0.4))
+                .fill(color ?? (works ? Color.green : Color.secondary.opacity(0.4)))
                 .frame(width: 8, height: 8)
         }
         .listRowInsets(EdgeInsets(top: 7, leading: 16, bottom: 7, trailing: 18))
@@ -450,8 +487,17 @@ struct EagleCompatibilityCenterView: View {
     }
 
     private var supportTitle: String {
+        if prepareAvailability.isChecking {
+            return EagleLocalization.text(en: "Checking compatibility…", es: "Comprobando compatibilidad…")
+        }
+        if prepareAvailability.canRetryMetadata {
+            return EagleLocalization.text(en: "Compatibility not verified", es: "Compatibilidad sin verificar")
+        }
         if island.isSimulator {
             return EagleLocalization.text(en: "Prepare unavailable", es: "Preparar no disponible")
+        }
+        if preparePresentation.showsSelectedRouteAvailability {
+            return EagleLocalization.text(en: "Prepare available", es: "Preparar disponible")
         }
         if providerAdmission.provider == .terminus {
             if providerAdmission.canStartFullPrepare {
@@ -480,6 +526,8 @@ struct EagleCompatibilityCenterView: View {
     }
 
     private var supportColor: Color {
+        if prepareAvailability.isChecking || prepareAvailability.canRetryMetadata { return .orange }
+        if preparePresentation.showsSelectedRouteAvailability { return .green }
         if providerAdmission.provider == .terminus && !island.isSimulator { return .orange }
         if !prepareAllowedOnDevice { return .red }
         switch support.status {
@@ -490,6 +538,12 @@ struct EagleCompatibilityCenterView: View {
     }
 
     private func prepareMessage(spanish: Bool) -> String {
+        if prepareAvailability.isChecking || prepareAvailability.canRetryMetadata {
+            return prepareAvailability.message(spanish: spanish)
+        }
+        if preparePresentation.showsSelectedRouteAvailability {
+            return preparePresentation.message(spanish: spanish)
+        }
         if providerAdmission.provider == .terminus,
            providerAdmission.terminusProfile == nil {
             let target = "\(island.modelIdentifier) / \(eagleSystemBuild() ?? "build unknown")"

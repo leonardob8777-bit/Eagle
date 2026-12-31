@@ -552,7 +552,10 @@ def verify_sources(repo):
     assert current_diagnostics.count(runtime_snapshot) == 1, "Prepare runtime snapshot missing or duplicated"
     hotd0g_state = "        \\(EagleHotd0gAccessState.shared.diagnosticText())\n"
     assert current_diagnostics.count(hotd0g_state) == 1, "Hotd0g access state missing or duplicated"
-    binary_identity = "        Executable UUID (binary only): \\(EagleExecutableIdentity.currentUUID)\n"
+    binary_identity = (
+        "        Eagle module UUID (binary only): \\(EagleExecutableIdentity.currentUUID)\n"
+        "        Host executable UUID (binary only): \\(EagleExecutableIdentity.hostUUID)\n"
+    )
     assert current_diagnostics.count(binary_identity) == 1, "Prepare binary identity missing or duplicated"
     expected_diagnostics = once(
         expected_diagnostics,

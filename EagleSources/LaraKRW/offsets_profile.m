@@ -23,6 +23,7 @@
 lara_carrier_offsets_t gCarrierOffsets;
 lara_profile_extra_t gProfileExtra;
 static bool gProfileReady = false;
+static void lara_profile_reset_ptr_tag_mode(void);
 
 // Implemented in RemoteProfileUpdater.swift via @_cdecl.
 extern bool lara_swift_ed25519_verify(const uint8_t *pub, const uint8_t *msg, size_t msgLen,
@@ -123,6 +124,36 @@ static bool lara_dict_u32(NSDictionary *d, const char *key, uint32_t *out) {
     return true;
 }
 
+
+static bool lara_dict_u64(NSDictionary *d, const char *key, uint64_t *out) {
+    if (![d isKindOfClass:[NSDictionary class]]) return false;
+    NSNumber *n = d[[NSString stringWithUTF8String:key]];
+    if (![n isKindOfClass:[NSNumber class]]) return false;
+    if (out) *out = n.unsignedLongLongValue;
+    return true;
+}
+
+static bool lara_hex32(NSString *s, uint8_t out[32]) {
+    if (![s isKindOfClass:[NSString class]] || s.length != 64) return false;
+    const char *hs = s.UTF8String;
+    for (int i = 0; i < 32; i++) {
+        int hi = -1, lo = -1; char a = hs[i*2], b = hs[i*2+1];
+        if (a >= '0' && a <= '9') hi = a - '0'; else if (a >= 'a' && a <= 'f') hi = a - 'a' + 10; else if (a >= 'A' && a <= 'F') hi = a - 'A' + 10;
+        if (b >= '0' && b <= '9') lo = b - '0'; else if (b >= 'a' && b <= 'f') lo = b - 'a' + 10; else if (b >= 'A' && b <= 'F') lo = b - 'A' + 10;
+        if (hi < 0 || lo < 0) return false;
+        out[i] = (uint8_t)((hi << 4) | lo);
+    }
+    return true;
+}
+
+static bool lara_parse_tbinding(NSDictionary *t, char *name, size_t nsz, uint64_t *size, uint8_t sha[32]) {
+    if (![t isKindOfClass:[NSDictionary class]]) return false;
+    id nm = t[@"name"], sz = t[@"size"], sh = t[@"sha256"];
+    if (![nm isKindOfClass:[NSString class]] || !nm || ![sz isKindOfClass:[NSNumber class]]) return false;
+    if (name && nsz) snprintf(name, nsz, "%s", [(NSString *)nm UTF8String]);
+    if (size) *size = [sz unsignedLongLongValue];
+    return lara_hex32((NSString *)sh, sha);
+}
 
 static void lara_sysctl_str(const char *name, char *out, size_t outsz) {
     memset(out, 0, outsz);
@@ -646,6 +677,7 @@ static bool lara_profile_validate_root(NSDictionary *root, const char *machine, 
     if (!apply) return true;
 
     memset(&gProfileExtra, 0, sizeof(gProfileExtra));
+    lara_profile_reset_ptr_tag_mode();
     if ([ex isKindOfClass:[NSDictionary class]]) {
         #define EX_U64(field, key) do { NSNumber *n = ex[@key]; if ([n isKindOfClass:[NSNumber class]]) gProfileExtra.field = n.unsignedLongLongValue; } while (0)
         #define EX_U32(field, key) do { NSNumber *n = ex[@key]; if ([n isKindOfClass:[NSNumber class]]) gProfileExtra.field = (uint32_t)n.unsignedLongLongValue; } while (0)
@@ -755,7 +787,116 @@ static bool lara_profile_validate_root(NSDictionary *root, const char *machine, 
             lara_dict_u32(pow, "x28_add_value", &gProfileExtra.po_w_x28_add_value);
             lara_dict_u32(pow, "x20_add_zero", &gProfileExtra.po_w_x20_add_zero);
             lara_dict_u32(pow, "x20_add_zero2", &gProfileExtra.po_w_x20_add_zero2);
+            {
+                id tsz = at[@"template_size"] ?: at[@"size"];
+                if ([tsz isKindOfClass:[NSNumber class]] && [tsz unsignedLongLongValue] > 0) {
+                    gProfileExtra.ane_template_size = [tsz unsignedLongLongValue];
+                }
+                id th = at[@"sha256"] ?: at[@"template_sha256"];
+                if ([th isKindOfClass:[NSString class]] && [(NSString *)th length] == 64) {
+                    const char *hs = [(NSString *)th UTF8String];
+                    int ok = 1;
+                    for (int i = 0; i < 32; i++) {
+                        int hi = -1, lo = -1;
+                        char a = hs[i*2], b = hs[i*2+1];
+                        if (a >= '0' && a <= '9') hi = a - '0'; else if (a >= 'a' && a <= 'f') hi = a - 'a' + 10; else if (a >= 'A' && a <= 'F') hi = a - 'A' + 10;
+                        if (b >= '0' && b <= '9') lo = b - '0'; else if (b >= 'a' && b <= 'f') lo = b - 'a' + 10; else if (b >= 'A' && b <= 'F') lo = b - 'A' + 10;
+                        if (hi < 0 || lo < 0) { ok = 0; break; }
+                        gProfileExtra.ane_template_sha256[i] = (uint8_t)((hi << 4) | lo);
+                    }
+                    if (ok) gProfileExtra.ane_template_has_hash = true;
+                }
+            }
             gProfileExtra.ane_template_valid = true;
+        }
+    }
+    // ---- Sealed Terminus-style blocks (templates/carrier/read_relay/bulk_read/remote_call) ----
+    {
+        NSDictionary *tp = root[@"templates"];
+        if ([tp isKindOfClass:[NSDictionary class]]) {
+            lara_hex32((NSString *)tp[@"catalog_sha256"], gProfileExtra.templates_catalog_sha);
+            bool ok = lara_parse_tbinding(tp[@"read"], gProfileExtra.templates_read_name, sizeof(gProfileExtra.templates_read_name), &gProfileExtra.templates_read_size, gProfileExtra.templates_read_sha) &&
+                      lara_parse_tbinding(tp[@"write"], gProfileExtra.templates_write_name, sizeof(gProfileExtra.templates_write_name), &gProfileExtra.templates_write_size, gProfileExtra.templates_write_sha) &&
+                      lara_parse_tbinding(tp[@"exact_write"], gProfileExtra.templates_exact_name, sizeof(gProfileExtra.templates_exact_name), &gProfileExtra.templates_exact_size, gProfileExtra.templates_exact_sha) &&
+                      lara_parse_tbinding(tp[@"zero"], gProfileExtra.templates_zero_name, sizeof(gProfileExtra.templates_zero_name), &gProfileExtra.templates_zero_size, gProfileExtra.templates_zero_sha);
+            gProfileExtra.templates_valid = ok;
+        }
+        NSDictionary *cr = root[@"carrier"];
+        if ([cr isKindOfClass:[NSDictionary class]]) {
+            lara_dict_u32(cr, "read_sink_low_plane", &gProfileExtra.relay_read_low);
+            lara_dict_u32(cr, "read_sink_high_plane", &gProfileExtra.relay_read_high);
+            lara_dict_u32(cr, "write_low_plane", &gProfileExtra.relay_write_low);
+            lara_dict_u32(cr, "write_high_plane", &gProfileExtra.relay_write_high);
+            lara_dict_u32(cr, "read_post_object_link_offset", &gProfileExtra.relay_link_offset);
+            lara_dict_u32(cr, "zero_map_count", &gProfileExtra.relay_zero_map);
+            lara_dict_u32(cr, "exact_bind_vector_offset", &gProfileExtra.relay_exact_bind);
+            id gen = cr[@"ane_generation"];
+            if ([gen isKindOfClass:[NSString class]]) snprintf(gProfileExtra.carrier_ane_generation, sizeof(gProfileExtra.carrier_ane_generation), "%s", [(NSString *)gen UTF8String]);
+            gProfileExtra.carrier_block_valid = true;
+        }
+        NSDictionary *rr = root[@"read_relay"];
+        if ([rr isKindOfClass:[NSDictionary class]]) {
+            lara_dict_u64(rr, "host_vm_info64_control_base", &gProfileExtra.relay_host_control);
+            lara_dict_u64(rr, "host_vm_info64_data_base", &gProfileExtra.relay_host_data);
+            lara_dict_u32(rr, "host_vm_info64_size", &gProfileExtra.relay_host_size);
+            lara_dict_u32(rr, "read_sink_low_plane", &gProfileExtra.relay_read_low);
+            lara_dict_u32(rr, "read_sink_high_plane", &gProfileExtra.relay_read_high);
+            lara_dict_u32(rr, "write_low_plane", &gProfileExtra.relay_write_low);
+            lara_dict_u32(rr, "write_high_plane", &gProfileExtra.relay_write_high);
+            lara_dict_u32(rr, "read_post_object_link_offset", &gProfileExtra.relay_link_offset);
+            lara_dict_u32(rr, "zero_map_count", &gProfileExtra.relay_zero_map);
+            lara_dict_u32(rr, "exact_bind_vector_offset", &gProfileExtra.relay_exact_bind);
+            id var = rr[@"host_stats_variant"];
+            if ([var isKindOfClass:[NSString class]]) snprintf(gProfileExtra.relay_variant, sizeof(gProfileExtra.relay_variant), "%s", [(NSString *)var UTF8String]);
+            gProfileExtra.read_relay_valid = true;
+        }
+        NSDictionary *br = root[@"bulk_read"];
+        if ([br isKindOfClass:[NSDictionary class]]) {
+            lara_dict_u64(br, "control_base", &gProfileExtra.bulk_control_base);
+            lara_dict_u64(br, "data_base", &gProfileExtra.bulk_data_base);
+            lara_dict_u64(br, "ack_control_base", &gProfileExtra.bulk_ack_control_base);
+            lara_dict_u64(br, "ack_data_base", &gProfileExtra.bulk_ack_data_base);
+            lara_dict_u32(br, "flavor", &gProfileExtra.bulk_flavor);
+            lara_dict_u32(br, "count", &gProfileExtra.bulk_count);
+            lara_dict_u32(br, "ack_flavor", &gProfileExtra.bulk_ack_flavor);
+            lara_dict_u32(br, "ack_count", &gProfileExtra.bulk_ack_count);
+            gProfileExtra.bulk_read_valid = true;
+        }
+        NSDictionary *rc = root[@"remote_call"];
+        if ([rc isKindOfClass:[NSDictionary class]]) {
+            bool ok = true;
+            ok &= lara_dict_u32(rc, "thread_machine_flags", &gProfileExtra.rc_thread_machine_flags);
+            ok &= lara_dict_u32(rc, "thread_options", &gProfileExtra.rc_thread_options);
+            ok &= lara_dict_u32(rc, "thread_t_tro", &gProfileExtra.rc_thread_t_tro);
+            ok &= lara_dict_u32(rc, "thread_ro_tro_proc", &gProfileExtra.rc_thread_ro_tro_proc);
+            ok &= lara_dict_u32(rc, "thread_ro_tro_task", &gProfileExtra.rc_thread_ro_tro_task);
+            ok &= lara_dict_u32(rc, "thread_ro_tro_exc_actions", &gProfileExtra.rc_thread_ro_tro_exc_actions);
+            ok &= lara_dict_u32(rc, "thread_mach_exc_info_code", &gProfileExtra.rc_thread_mach_exc_info_code);
+            ok &= lara_dict_u32(rc, "thread_mach_exc_info_subcode", &gProfileExtra.rc_thread_mach_exc_info_subcode);
+            ok &= lara_dict_u32(rc, "thread_mach_exc_info_exception_type", &gProfileExtra.rc_thread_mach_exc_info_exception_type);
+            ok &= lara_dict_u32(rc, "thread_mach_exc_info_os_reason", &gProfileExtra.rc_thread_mach_exc_info_os_reason);
+            ok &= lara_dict_u32(rc, "thread_ast", &gProfileExtra.rc_thread_ast);
+            ok &= lara_dict_u32(rc, "thread_ctid", &gProfileExtra.rc_thread_ctid);
+            ok &= lara_dict_u32(rc, "thread_machine_CpuDatap", &gProfileExtra.rc_thread_machine_CpuDatap);
+            ok &= lara_dict_u32(rc, "thread_machine_contextdata", &gProfileExtra.rc_thread_machine_contextdata);
+            ok &= lara_dict_u32(rc, "thread_machine_kstackptr", &gProfileExtra.rc_thread_machine_kstackptr);
+            ok &= lara_dict_u32(rc, "thread_machine_upcb", &gProfileExtra.rc_thread_machine_upcb);
+            ok &= lara_dict_u32(rc, "thread_machine_jop_pid", &gProfileExtra.rc_thread_machine_jop_pid);
+            ok &= lara_dict_u32(rc, "thread_machine_rop_pid", &gProfileExtra.rc_thread_machine_rop_pid);
+            ok &= lara_dict_u32(rc, "thread_task_threads_next", &gProfileExtra.rc_thread_task_threads_next);
+            ok &= lara_dict_u32(rc, "thread_task_threads_prev", &gProfileExtra.rc_thread_task_threads_prev);
+            ok &= lara_dict_u32(rc, "thread_id", &gProfileExtra.rc_thread_id);
+            ok &= lara_dict_u32(rc, "thread_cthread_self", &gProfileExtra.rc_thread_cthread_self);
+            ok &= lara_dict_u32(rc, "thread_mutex_lck_mtx_s", &gProfileExtra.rc_thread_mutex_lck_mtx_s);
+            ok &= lara_dict_u32(rc, "task_exc_guard", &gProfileExtra.rc_task_exc_guard);
+            ok &= lara_dict_u32(rc, "task_itk_space", &gProfileExtra.rc_task_itk_space);
+            ok &= lara_dict_u32(rc, "task_map", &gProfileExtra.rc_task_map);
+            ok &= lara_dict_u32(rc, "task_proc_ro", &gProfileExtra.rc_task_proc_ro);
+            ok &= lara_dict_u32(rc, "task_size", &gProfileExtra.rc_task_size);
+            ok &= lara_dict_u32(rc, "proc_task_alloc", &gProfileExtra.rc_proc_task_alloc);
+            ok &= lara_dict_u32(rc, "cpu_pending_ast", &gProfileExtra.rc_cpu_pending_ast);
+            ok &= lara_dict_u32(rc, "vm_map_pmap", &gProfileExtra.rc_vm_map_pmap);
+            gProfileExtra.remote_call_valid = ok;
         }
     }
     gProfileExtra.va_bits = (gProfileExtra.static_kernel_base >= 0xfffffe0000000000ULL &&
@@ -1095,10 +1236,52 @@ static bool lara_profile_is_canonical_kernel(uint64_t c) {
            c != 0xffffffffffffffffULL;
 }
 
+static int gWidePtrTagMode = 0;      // 0 unknown, 1 tags active, 2 no-tag kernel
+static int gWidePlainTagFCount = 0;
+
+static void lara_profile_reset_ptr_tag_mode(void) {
+    gWidePtrTagMode = 0;
+    gWidePlainTagFCount = 0;
+}
+
+// Observe a pointer read from kernel memory to decide whether this kernel
+// actually carries top-byte MTE tags.  Plain kernel pointers on a tagged
+// kernel have bits 63:60 == 0xf and a tag in bits 59:56; on a kernel without
+// TBI/tags every plain pointer is canonical 0xfffffe... (tag nibble 0xf).
+// Once enough plain pointers all carry 0xf, treat the kernel as untagged so
+// PAC-signed fields are stripped to canonical form instead of keeping a
+// signature nibble as if it were an MTE tag.
+void lara_profile_note_raw_ptr(uint64_t raw) {
+    if (!raw || !lara_profile_is_wide_va()) return;
+    if (gWidePtrTagMode != 0) return;
+    uint64_t canon = lara_profile_normalize_ptr(raw);
+    if (!lara_profile_is_canonical_kernel(canon)) return;
+    const uint64_t logical_tag_mask = 0x0f00000000000000ULL;
+    bool logical = ((raw | logical_tag_mask) == canon);
+    if (!logical) return;
+    uint64_t tag = (raw >> 56) & 0x0fULL;
+    if (tag != 0x0fULL) {
+        gWidePtrTagMode = 1;
+        printf("(offs) wide-VA pointer tags active (tag=0x%llx)\n",
+               (unsigned long long)tag);
+        fflush(stdout);
+        return;
+    }
+    if (++gWidePlainTagFCount >= 4) {
+        gWidePtrTagMode = 2;
+        printf("(offs) wide-VA pointer tags inactive; canonicalizing PAC pointers\n");
+        fflush(stdout);
+    }
+}
+
 static uint64_t lara_profile_wide_logical(uint64_t raw, uint64_t canon) {
     if (!lara_profile_is_wide_va() || !lara_profile_is_canonical_kernel(canon))
         return canon;
     const uint64_t logical_tag_mask = 0x0f00000000000000ULL;
+    if (gWidePtrTagMode == 2) {
+        // Kernel has no top-byte tags/TBI: strip PAC/sign bits completely.
+        return canon;
+    }
     uint64_t tag = (raw >> 56) & 0x0fULL;
     return (canon & ~logical_tag_mask) | (tag << 56);
 }
@@ -1146,6 +1329,72 @@ bool lara_profile_is_kernel_va(uint64_t raw) {
 
 bool lara_profile_ready(void) { return gProfileReady; }
 
+const char *lara_profile_invariants_error(void) {
+    return gProfileExtra.invariants_error[0] ? gProfileExtra.invariants_error : NULL;
+}
+
+static bool lara_profile_validate_structural_invariants(void) {
+    gProfileExtra.invariants_checked = true;
+    gProfileExtra.invariants_error[0] = 0;
+    // Legacy cached profiles without sealed blocks remain accepted (backward compat).
+    if (!gProfileExtra.templates_valid && !gProfileExtra.read_relay_valid &&
+        !gProfileExtra.bulk_read_valid && !gProfileExtra.remote_call_valid) return true;
+    #define INV_FAIL(msg) do { snprintf(gProfileExtra.invariants_error, sizeof(gProfileExtra.invariants_error), "%s", msg); return false; } while (0)
+    if (gProfileExtra.templates_valid) {
+        if (gProfileExtra.templates_read_size != 65536 || gProfileExtra.templates_write_size != 81920 ||
+            gProfileExtra.templates_exact_size != 81920 ||
+            (gProfileExtra.templates_zero_size != 65536 && gProfileExtra.templates_zero_size != 81920)) {
+            INV_FAIL("template-size-invariant");
+        }
+        uint8_t z[32] = {0};
+        if (memcmp(gProfileExtra.templates_catalog_sha, z, 32) == 0) INV_FAIL("template-catalog-sha-empty");
+    }
+    if (gProfileExtra.read_relay_valid) {
+        if (gProfileExtra.relay_host_size != 0x1a0) INV_FAIL("host-vm-info64-size");
+        if (gProfileExtra.relay_read_high != gProfileExtra.relay_read_low + 1 ||
+            gProfileExtra.relay_write_high != gProfileExtra.relay_write_low + 1) INV_FAIL("ane-sink-planes-not-consecutive");
+        uint32_t link = gProfileExtra.relay_link_offset, rl = gProfileExtra.relay_read_low, wl = gProfileExtra.relay_write_low;
+        bool legacy = (link == 0 && rl == 235 && wl == 91);
+        bool redirect = (link >= 0x2600 && link <= 0x2738 && (link & 7) == 0 && rl == 237 && wl == 93);
+        bool betaHybrid = (link == 0x2700 && rl == 235 && wl == 93);
+        bool fixed273 = (link == 0 && rl == 237 && wl == 93);
+        if (!legacy && !redirect && !betaHybrid && !fixed273) INV_FAIL("ane-geometry-class");
+    }
+    if (gProfileExtra.bulk_read_valid) {
+        if (gProfileExtra.relay_host_control) {
+            if (gProfileExtra.bulk_ack_control_base != gProfileExtra.relay_host_control + 0x28) INV_FAIL("bulk-ack-control-offset");
+            if (gProfileExtra.bulk_control_base != gProfileExtra.relay_host_control + 0xf0) INV_FAIL("bulk-control-offset");
+        }
+        if (gProfileExtra.bulk_flavor != 3 || gProfileExtra.bulk_count != 4 ||
+            gProfileExtra.bulk_ack_flavor != 5 || gProfileExtra.bulk_ack_count != 12) INV_FAIL("bulk-flavor-count");
+    }
+    if (gProfileExtra.remote_call_valid) {
+        uint32_t rcvals[] = { gProfileExtra.rc_thread_machine_flags, gProfileExtra.rc_thread_options, gProfileExtra.rc_thread_t_tro,
+            gProfileExtra.rc_thread_ro_tro_proc, gProfileExtra.rc_thread_ro_tro_task, gProfileExtra.rc_thread_ro_tro_exc_actions,
+            gProfileExtra.rc_thread_mach_exc_info_code, gProfileExtra.rc_thread_mach_exc_info_subcode,
+            gProfileExtra.rc_thread_mach_exc_info_exception_type, gProfileExtra.rc_thread_mach_exc_info_os_reason,
+            gProfileExtra.rc_thread_ast, gProfileExtra.rc_thread_ctid, gProfileExtra.rc_thread_machine_CpuDatap,
+            gProfileExtra.rc_thread_machine_contextdata, gProfileExtra.rc_thread_machine_kstackptr,
+            gProfileExtra.rc_thread_machine_upcb, gProfileExtra.rc_thread_machine_jop_pid, gProfileExtra.rc_thread_machine_rop_pid,
+            gProfileExtra.rc_thread_task_threads_next, gProfileExtra.rc_thread_task_threads_prev, gProfileExtra.rc_thread_id,
+            gProfileExtra.rc_thread_cthread_self, gProfileExtra.rc_thread_mutex_lck_mtx_s, gProfileExtra.rc_task_exc_guard,
+            gProfileExtra.rc_task_itk_space, gProfileExtra.rc_task_map, gProfileExtra.rc_task_proc_ro, gProfileExtra.rc_task_size,
+            gProfileExtra.rc_proc_task_alloc, gProfileExtra.rc_cpu_pending_ast, gProfileExtra.rc_vm_map_pmap };
+        for (size_t i = 0; i < sizeof(rcvals)/sizeof(rcvals[0]); i++) if (!rcvals[i]) INV_FAIL("remote_call-field-zero");
+        if (gProfileExtra.rc_cpu_pending_ast != 0x4c) INV_FAIL("cpu-pending-ast");
+        if (gProfileExtra.rc_thread_machine_flags != gProfileExtra.thread_jop_flags) INV_FAIL("thread-machine-flags-mismatch");
+        if (off_thread_options && gProfileExtra.rc_thread_options != off_thread_options) INV_FAIL("thread-options-mismatch");
+    }
+    if (gProfileExtra.scratch_size && gProfileExtra.scratch_size != 0x3000) INV_FAIL("scratch-size");
+    if (gProfileExtra.trace_ring_base && gProfileExtra.trace_ring_counter &&
+        gProfileExtra.trace_ring_counter != gProfileExtra.trace_ring_base + 0x18000 &&
+        !(strcmp(gSelMachine, "iPhone12,8") == 0 && strcmp(gSelBuild, "24B156") == 0)) {
+        INV_FAIL("trace-ring-geometry");
+    }
+    #undef INV_FAIL
+    return true;
+}
+
 bool lara_profile_init(const char *machine, const char *build) {
     if (!machine || !machine[0]) machine = lara_profile_current_machine();
     if (!build || !build[0]) build = lara_profile_current_build();
@@ -1157,6 +1406,14 @@ bool lara_profile_init(const char *machine, const char *build) {
     if (lara_profile_load_cached_signed(machine, build, true, err, sizeof(err))) {
         strncpy(gSelMachine, machine, sizeof(gSelMachine) - 1);
         strncpy(gSelBuild, build, sizeof(gSelBuild) - 1);
+        if (!lara_profile_validate_structural_invariants()) {
+            printf("(offs) PROFILE INVARIANT FAIL machine=%s build=%s reason=%s\n",
+                   machine, build, gProfileExtra.invariants_error);
+            fflush(stdout);
+            lara_err(err, sizeof(err), gProfileExtra.invariants_error);
+            gProfileReady = false;
+            return false;
+        }
         strncpy(gSelSource, "cached-signed", sizeof(gSelSource) - 1);
         gProfileReady = true;
         printf("(offs) PROFILE SELECTED source=cached-signed machine=%s build=%s va_bits=%u slide_pin=%u\n",

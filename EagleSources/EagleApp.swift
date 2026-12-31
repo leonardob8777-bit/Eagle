@@ -251,6 +251,7 @@ private struct EagleRuntimeRoot: View {
             globallogger.flushToDisk()
 
         case .active:
+            mgr.clearRespringPresentation()
             globallogger.capture()
             mgr.remoteAppDidBecomeActive()
             EagleLikes.shared.startPresence()

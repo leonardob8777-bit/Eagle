@@ -384,7 +384,7 @@ struct AuraStudioView: View {
     var body: some View {
         surface
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if (!editingIcons && !editingBattery) || !mgr.dsready {
+            if !editingIcons || !mgr.dsready {
                 auraActionBar
             }
         }
@@ -452,7 +452,7 @@ struct AuraStudioView: View {
             }
         }
         .onAppear {
-            if editingBattery { editingIcons = false }
+            dismissRetiredBatteryEditor()
             entryFlow.prepareForAppearance()
 #if DEBUG
             if !AuraStudioNativeContract.invariantsHold {
@@ -475,8 +475,6 @@ struct AuraStudioView: View {
     private var surface: some View {
         if editingIcons {
             HomeIconNeonView(embedded: true, tabs: AnyView(surfaceProfilesCard), note: AnyView(safetyNote), onOperationChange: { childIsApplying = $0 })
-        } else if editingBattery {
-            BatteryAuraView(embedded: true, tabs: AnyView(surfaceProfilesCard), note: AnyView(safetyNote), onOperationChange: { childIsApplying = $0 })
         } else {
             ScrollView {
                 VStack(spacing: 12) {
@@ -489,6 +487,21 @@ struct AuraStudioView: View {
                 .padding(.vertical, 12)
             }
         }
+    }
+
+    /// Retire only the saved editor selection; active profiles stay intact.
+    private func dismissRetiredBatteryEditor() {
+        guard editingBattery else { return }
+        editingBattery = false
+        editingIcons = false
+        selectedTarget = .dock
+    }
+
+    private func modeTitle(_ mode: AuraStudioMode, for target: AuraStudioTarget) -> String {
+        guard mode == .glow else { return mode.title }
+        return target == .island
+            ? EagleLocalization.text(en: "Island Glow", es: "Brillo de Island")
+            : EagleLocalization.text(en: "Dock Glow", es: "Brillo del Dock")
     }
 
     @ViewBuilder
@@ -511,7 +524,7 @@ struct AuraStudioView: View {
             writeSelectedTarget: { selectedTargetRaw = $0 },
             islandTargetRaw: AuraStudioTarget.island.rawValue,
             dockTargetRaw: AuraStudioTarget.dock.rawValue,
-            reconcileActiveState: { reconcilePersistedActiveState() },
+            reconcileActiveState: { reconcileOnEntry() },
             safetyLocked: { mgr.rcSafetyLocked },
             markSafetyBlocked: { applySafetyBlocked = true },
             isApplying: { isApplying }
@@ -677,8 +690,8 @@ struct AuraStudioView: View {
                 .eagleAuraPop(previewPopKey)
             }
             .eagleAuraStage(label: EagleLocalization.text(
-                en: "\(selectedTarget.title) preview, \(selectedMode.title)",
-                es: "Vista previa de \(selectedTarget.title), \(selectedMode.title)"
+                en: "\(selectedTarget.title) preview, \(modeTitle(selectedMode, for: selectedTarget))",
+                es: "Vista previa de \(selectedTarget.title), \(modeTitle(selectedMode, for: selectedTarget))"
             ))
     }
 
@@ -696,7 +709,7 @@ struct AuraStudioView: View {
                     selection: Binding(get: { selectedMode }, set: { selectedMode = $0 })
                 ) {
                     ForEach(availableModes) { mode in
-                        Text(mode.title).tag(mode)
+                        Text(modeTitle(mode, for: selectedTarget)).tag(mode)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -817,10 +830,8 @@ struct AuraStudioView: View {
             writeTarget: { selectedTarget = $0 },
             islandAvailable: { islandProfileAvailable },
             operationInProgress: { isApplying || childIsApplying || mgr.rcrunning || mgr.fileopinprogress },
-            modeTitle: { mode(for: $0).title },
-            localizedText: { EagleLocalization.text(en: $0, es: $1) },
-            readEditingBattery: { editingBattery },
-            writeEditingBattery: { editingBattery = $0 }
+            modeTitle: { modeTitle(mode(for: $0), for: $0) },
+            localizedText: { EagleLocalization.text(en: $0, es: $1) }
         ).surfaceProfilesCard
     }
 
@@ -864,7 +875,7 @@ struct AuraStudioView: View {
         EagleAuraStudioApplyButton(
             apply: { runAuraOperation(.apply(selectedMode), flags: selectedFlags) },
             accessReady: { mgr.dsready },
-            modeTitle: { selectedMode.title },
+            modeTitle: { modeTitle(selectedMode, for: selectedTarget) },
             foreground: { applyButtonForeground },
             background: { applyButtonBackground },
             isDark: { colorScheme == .dark },
@@ -1059,7 +1070,7 @@ struct AuraStudioView: View {
             readIslandMode: { activeIslandModeRaw },
             activeMode: { activeMode(for: $0) },
             draftMatchesActive: { draftMatchesActive($0) },
-            modeTitle: { $0.title },
+            modeTitle: { modeTitle($0, for: target) },
             localizedText: { EagleLocalization.text(en: $0, es: $1) }
         ).profileStatusText(for: target)
     }
@@ -1098,6 +1109,20 @@ struct AuraStudioView: View {
             channel255: { channel255($0) },
             localizedText: { EagleLocalization.text(en: $0, es: $1) }
         )
+    }
+
+    /// The process is looked up while the screen slides in: on the main thread it would hold it.
+    private func reconcileOnEntry() {
+        let flags = activeFlagsRaw, savedPID = activeSpringBoardPID
+        guard flags != 0 else { return reconcilePersistedActiveState() }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let pid = EagleAuraStudioAccess.currentSpringBoardPID()
+            DispatchQueue.main.async {
+                // Something applied in the meantime has already left its own state.
+                guard !isApplying, activeFlagsRaw == flags, activeSpringBoardPID == savedPID else { return }
+                reconcilePersistedActiveState(currentPID: pid)
+            }
+        }
     }
 
     private func reconcilePersistedActiveState(currentPID providedPID: Int32? = nil) {
@@ -1154,6 +1179,19 @@ struct AuraStudioView: View {
             ))
             return
         }
+        let applyJournal = EagleApplyAttemptJournal.shared
+        let journalAttempt = applyJournal.begin(
+            action: operation.isRemoving ? .restore : .apply, media: .builtIn,
+            appBuild: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown",
+            executableUUID: EagleExecutableIdentity.currentUUID,
+            machine: devicemachine(), systemBuild: eagleSystemBuild() ?? "unknown",
+            themeID: "aura-\(operation.nativeMode)-flags-\(flags)", surface: .auraStudio
+        )
+        var journalHandedOff = false
+        defer {
+            if !journalHandedOff { applyJournal.finish(journalAttempt, succeeded: false) }
+        }
+        applyJournal.mark(journalAttempt, phase: .targetIdentity)
         // The visual objects live inside one SpringBoard process. Reconcile
         // again at the moment of the request (not only onAppear) so a respring
         // while this screen remains open cannot carry stale badges or modes
@@ -1203,6 +1241,9 @@ struct AuraStudioView: View {
             displayIsZoomed: display.isDisplayZoomed,
             modelIdentifier: islandCompatibility.modelIdentifier
         ) else { return }
+
+        applyJournal.mark(journalAttempt, phase: .requestAdmitted,
+                          engine: mgr.preparedSpringBoardAuraAccess == nil ? .darkSword : .lara)
 
         let steps = EagleAuraStudioOperation.steps(
             for: requestedFlags,
@@ -1256,6 +1297,7 @@ struct AuraStudioView: View {
         }
 
         func failBeforeNativeCall(_ reason: String) {
+            applyJournal.finish(journalAttempt, succeeded: false)
             EagleAuraStudioPreflightFailure(
                 operationID: operationID,
                 targetTitle: { operationTarget.title },
@@ -1273,6 +1315,7 @@ struct AuraStudioView: View {
             result: Int32? = nil,
             userDetail: String? = nil
         ) {
+            applyJournal.finish(journalAttempt, succeeded: false)
             EagleAuraStudioUnverifiedFailure(
                 operationID: operationID,
                 retainedVerified: retainedVerified,
@@ -1304,6 +1347,7 @@ struct AuraStudioView: View {
             step: AuraStudioOperationStep,
             reason: String
         ) {
+            applyJournal.finish(journalAttempt, succeeded: false)
             EagleAuraStudioVerifiedRollback(
                 previouslyVerified: previouslyVerified,
                 newlyApplied: newlyApplied,
@@ -1329,6 +1373,11 @@ struct AuraStudioView: View {
         }
 
         func completeSuccess(deadlineWarning: Bool = false) {
+            let verifiedFlags = operation.isRemoving ? removedFlags : newlyApplied
+            let requestedVerified = requestedFlags != 0 &&
+                verifiedFlags & requestedFlags == requestedFlags &&
+                firstUnavailableResult == nil && verifiedFallbackResult == nil && !deadlineWarning
+            applyJournal.finish(journalAttempt, succeeded: requestedVerified)
             EagleAuraStudioCompletion(
                 retainedVerified: retainedVerified,
                 newlyApplied: newlyApplied,
@@ -1378,7 +1427,11 @@ struct AuraStudioView: View {
                 localizedText: { EagleLocalization.text(en: $0, es: $1) },
                 log: { AuraStudioDiagnostics.log($0, $1) },
                 complete: { completeSuccess() }
-            ) else { return }
+            ) else {
+                applyJournal.finish(journalAttempt, succeeded: false)
+                return
+            }
+            applyJournal.mark(journalAttempt, phase: .targetIdentity)
             access.prepareFreshSession { process, sessionError in
                 guard let admitted = EagleAuraStudioSessionAdmission(
                     readOperationID: { activeOperationID },
@@ -1404,7 +1457,10 @@ struct AuraStudioView: View {
                     operationSpringBoardPID: operationSpringBoardPID,
                     stepFlag: step.flag,
                     stepEnglishName: step.englishName
-                ) else { return }
+                ) else {
+                    applyJournal.finish(journalAttempt, succeeded: false)
+                    return
+                }
                 let process = admitted.process
                 let targetPID = admitted.targetPID
 
@@ -1436,6 +1492,7 @@ struct AuraStudioView: View {
                 )
                 let progressSchedule = EagleAuraStudioProgressScheduler.start(progress: progress)
 
+                applyJournal.mark(journalAttempt, phase: .nativeCall)
                 DispatchQueue.global(qos: .userInitiated).async {
                     let result = process.apply(
                         operation: operation,
@@ -1447,6 +1504,9 @@ struct AuraStudioView: View {
                         blue: blueValue,
                         shadowPercent: requestedShadowPercent
                     )
+                    DispatchQueue.main.async {
+                        applyJournal.mark(journalAttempt, phase: .nativeReturned, nativeResult: result)
+                    }
                     let elapsed = Date().timeIntervalSince(started)
                     let processError = process.lastError
                     let springBoardPID = EagleAuraStudioAccess.currentSpringBoardPID(waitUntilAvailable: true)
@@ -1457,6 +1517,8 @@ struct AuraStudioView: View {
                         "current=\(springBoardPID) error=\(processError ?? "none")"
                     )
                     DispatchQueue.main.async {
+                        applyJournal.mark(journalAttempt, phase: .identityChecked,
+                                          nativeResult: result, pidMatched: targetPID == springBoardPID)
                         guard EagleAuraStudioResultAdmission(
                             currentPID: { EagleAuraStudioAccess.currentSpringBoardPID() },
                             readOperationID: { activeOperationID },
@@ -1489,7 +1551,10 @@ struct AuraStudioView: View {
                             stepFlag: step.flag,
                             stepEnglishName: step.englishName,
                             stepSpanishName: step.spanishName
-                        ) else { return }
+                        ) else {
+                            applyJournal.finish(journalAttempt, succeeded: false)
+                            return
+                        }
                         EagleAuraStudioResultConsumption(
                             islandFlag: Flag.island,
                             dockFlag: Flag.dock,
@@ -1570,6 +1635,7 @@ struct AuraStudioView: View {
             }
         }
 
+        journalHandedOff = true
         runStep(0)
     }
 
@@ -1587,7 +1653,7 @@ struct AuraStudioView: View {
             readSelectedTarget: { selectedTarget },
             flagForTarget: { flag(for: $0) },
             allowsMode: { policyAllows($0, for: $1) },
-            modeTitle: { $0.title },
+            modeTitle: { modeTitle($0, for: selectedTarget) },
             channelTitle: { releaseChannel.title },
             errorMessage: { message(for: $0) },
             localizedText: { EagleLocalization.text(en: $0, es: $1) },
@@ -1631,6 +1697,7 @@ struct AuraStudioView: View {
                     "lastVerifiedSpringBoardPID=\(activeSpringBoardPID)",
                     "displayZoomed=\(displayGeometry.isDisplayZoomed)",
                     "displayFactor=\(String(format: "%.4f,%.4f", displayGeometry.xFactor, displayGeometry.yFactor))",
+                    EagleApplyAttemptJournal.shared.diagnosticText(),
                     "--- filtered log ---",
                 ]
             },
@@ -1710,7 +1777,7 @@ struct AuraStudioView: View {
             batteryFlag: Flag.battery,
             dockFlag: Flag.dock,
             lockFlag: Flag.lock,
-            modeTitle: { $0.title },
+            modeTitle: { modeTitle($0, for: selectedTarget) },
             localizedText: { EagleLocalization.text(en: $0, es: $1) }
         )
     }

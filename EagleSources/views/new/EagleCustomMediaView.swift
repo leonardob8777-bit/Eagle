@@ -11,6 +11,7 @@ struct EagleCustomMediaView: View {
     let surface: EagleCustomMediaSurface
 
     @ObservedObject private var library = EagleCustomMediaLibrary.shared
+    @ObservedObject private var manager = EagleAccessManager.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -258,12 +259,14 @@ struct EagleCustomMediaView: View {
         surface == .island ? "eagle.customMedia.activeIslandID" : "eagle.customMedia.activeDockID"
     }
 
+    /// A prepared engine with its own renderer can apply where the static table does not,
+    /// matching both Galleries and the executors behind Apply.
     private var systemEffectOSSupported: Bool {
         EagleSpringBoardEffectIdentity.supportsRenderer(
             ProcessInfo.processInfo.operatingSystemVersion,
             surface: surface == .island ? .island : .dock,
             modelIdentifier: devicemachine()
-        )
+        ) || manager.preparedSpringBoardAuraAccess != nil
     }
 
     /// Without a file yet, what there is to do is to choose one.

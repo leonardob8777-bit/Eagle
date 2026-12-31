@@ -71,6 +71,17 @@ final class EagleRemoteCallBox {
     let value: RemoteCall
     init(_ value: RemoteCall) { self.value = value }
 }
+nonisolated protocol EagleSpringBoardAuraAccess {
+    func applyDockCapacity(_ count: Int32) -> Int32
+}
+final class EagleSpringBoardAuraAccessBox: @unchecked Sendable {
+    let value: any EagleSpringBoardAuraAccess
+    init(_ value: any EagleSpringBoardAuraAccess) { self.value = value }
+}
+nonisolated enum EagleSpringBoardProcessIdentity { static let busyPID: Int32 = -2 }
+nonisolated enum EagleAuraStudioAccess {
+    static func currentSpringBoardPID() -> Int32 { 42 }
+}
 '''
 swift += "nonisolated struct EagleRemoteSpringBoardEffects {\n"
 swift += block(effects, "func setDockIconCount(") + "\n}\n"
@@ -78,6 +89,8 @@ swift += r'''
 final class Manager: EagleRemoteCallExclusiveHost {
     var fileopinprogress = false
     var dsrunning = false
+    var vfsrunning = false
+    var sbxrunning = false
     var dsready = true
     var rcrunning = false
     var rcready = true
@@ -86,6 +99,8 @@ final class Manager: EagleRemoteCallExclusiveHost {
     var rcSafetyLocked = false
     var rcNativeCallLabel: String? { remoteSessions.nativeCallLabel }
     var rcLastError: String?
+    var preparedSpringBoardAuraAccess: (any EagleSpringBoardAuraAccess)? = nil
+    var hasPreparedRemoteCallBackend = true
     init() { remoteSessions.replaceSession(RemoteCall()) }
     var sbProc: RemoteCall? { remoteSessions.session }
     func logmsg(_ message: String) {}
@@ -93,6 +108,7 @@ final class Manager: EagleRemoteCallExclusiveHost {
     func rcinit(process: String, completion: (Bool) -> Void) { rcready = true; completion(false) }
 '''
 swift += block(manager, "private var remoteCallAdmission:") + "\n"
+swift += block(manager, "private func requirePreparedRemoteCallBackend(") + "\n"
 swift += block(manager, "func beginExclusiveRemoteCall(") + "\n"
 swift += block(manager, "func endExclusiveRemoteCall(") + "\n}\n"
 swift += r'''
@@ -109,6 +125,9 @@ final class Dock {
 '''
 swift += block(dock, "private func applySelectedCapacity()").replace("private func", "func", 1) + "\n"
 swift += block(dock, "private func applyDockCapacity(").replace("private func", "func", 1).replace(
+    "UserDefaults.standard", "testDefaults"
+) + "\n"
+swift += block(dock, "private func applyPreparedDockCapacity(").replace("private func", "func", 1).replace(
     "UserDefaults.standard", "testDefaults"
 ) + "\n"
 swift += block(dock, "private var safeExtendedCapacity:").replace("private var", "var", 1) + "\n"

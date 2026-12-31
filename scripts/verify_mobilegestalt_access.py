@@ -32,13 +32,30 @@ print("PASS: MobileGestalt cache verification and reset order", flush=True)
 
 swift = r'''
 import Foundation
+nonisolated struct UnusedVFS: EagleVFSReadAccess {
+    func listDirectory(path: String) -> EagleVFSListResult { fatalError("No generic VFS reads") }
+    func readFile(path: String, maxSize: Int) -> Data? { fatalError("No generic VFS reads") }
+    func readFileChunk(path: String, count: Int, offset: Int64) -> Data? { fatalError("No generic VFS reads") }
+    func fileSize(path: String) -> Int64 { fatalError("No generic VFS reads") }
+}
+nonisolated enum EagleSandboxFileWriter {
+    static func isUnsafeTargetFailure(_ result: (ok: Bool, message: String)) -> Bool {
+        !result.ok && result.message.hasPrefix("unsafe target:")
+    }
+    static func knownUnsafeTarget(path: String) -> Bool { false }
+}
 @MainActor final class EagleAccessManager {
+    var sbxready = true
     var writes: [(String, Data, Bool)] = []
     var restarts = 0
     var result = (ok: true, message: "recorded")
     var writeToDisk = false
     var partialNext = false
     var dropRecoveryAfterPartial = false
+    func fileBrowserReadSnapshot() -> EagleFileBrowserReadSnapshot {
+        .init(engine: UnusedVFS(), isVFSReady: false,
+              nativeReservation: .init(generation: 1, begin: { $0 == 1 }, end: {}))
+    }
     func overwriteFile(target: String, data: Data, fallback_vfs: Bool) -> (ok: Bool, message: String) {
         writes.append((target, data, fallback_vfs))
         if writeToDisk && result.ok {
@@ -190,6 +207,10 @@ with tempfile.TemporaryDirectory(prefix="eagle-mobilegestalt-access-") as direct
     subprocess.run([
         "xcrun", "swiftc", "-swift-version", "5", "-default-isolation", "MainActor",
         "-strict-concurrency=complete", "-warnings-as-errors", "-parse-as-library",
+        str(root / app_source_path("EagleCore/Access/EagleVFSReadAccess.swift")),
+        str(root / app_source_path("EagleCore/Access/EagleVFSWriteAccess.swift")),
+        str(root / app_source_path("EagleCore/Files/EagleFileBrowserReadReservation.swift")),
+        str(root / app_source_path("EagleServices/Files/EagleFileBrowserReadWorker.swift")),
         str(root / app_source_path("EagleServices/Files/EagleVerifiedFileTransaction.swift")),
         str(root / app_source_path("EagleServices/Preferences/EaglePropertyListService.swift")),
         str(root / app_source_path("EagleServices/Preferences/EagleMobileGestaltAccess.swift")),

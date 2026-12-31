@@ -70,6 +70,8 @@ struct IslandGalleryView: View {
     @State private var applying = false
     @State private var showAccess = false
     @State private var showCustomMedia = false
+    /// Until the sheet has gone altogether: starting everything again while it goes down would hold it up.
+    @State private var underSheet = false
     @State private var rememberedSelections: [IslandGalleryFilter: String] = [:]
 
     private var artworks: [IslandGalleryArtwork] {
@@ -85,26 +87,28 @@ struct IslandGalleryView: View {
         EagleIslandGalleryFavorites.decode(favoritesJSON)
     }
     private var visibleArtworks: [IslandGalleryArtwork] {
-        // Most liked first.
-        likes.sortedByLikes(EagleIslandGalleryCollection.visible(
+        // The saved ones are read once, not for every artwork. Most liked first.
+        let saved = favorites
+        return likes.sortedByLikes(EagleIslandGalleryCollection.visible(
             search: { search },
             artworks: { artworks },
             filter: { filter },
-            favorites: { favorites },
+            favorites: { saved },
             isLive: { $0.isLive },
             title: { $0.title },
             subtitle: { $0.subtitle }
         ), .island, id: \.id)
     }
 
-    private var hotArtworkID: String? {
-        likes.hottest(.island, among: visibleArtworks.map(\.id))
-    }
     private var selected: IslandGalleryArtwork? {
         selectionController.selected
     }
+    /// The one on the Island now. SpringBoard is asked once, not for every artwork.
     private var activeArtwork: IslandGalleryArtwork? {
-        artworks.first(where: isActive)
+        guard hasVerifiedIslandSession else { return nil }
+        return artworks.first { item in
+            activeIslandModeRaw == item.style.rawValue && (!item.isRemote || activeLiveID == item.id)
+        }
     }
     private var hasRetiredIslandStyle: Bool {
         hasVerifiedIslandSession && (activeFlagsRaw & 1) != 0 &&
@@ -143,11 +147,6 @@ struct IslandGalleryView: View {
             modelIdentifier: EagleDynamicIslandCompatibility.current.modelIdentifier
         ) || laraReady
     }
-    private func isActive(_ item: IslandGalleryArtwork) -> Bool {
-        hasVerifiedIslandSession && (activeFlagsRaw & 1) != 0 &&
-            activeIslandModeRaw == item.style.rawValue &&
-            (!item.isRemote || activeLiveID == item.id)
-    }
     private var selectionIndex: Int {
         selectionController.selectionIndex
     }
@@ -171,9 +170,9 @@ struct IslandGalleryView: View {
     var body: some View {
         // Asked for once here: every tile would sort the whole collection again.
         let visible = opened ? visibleArtworks : []
-        let chosen = opened ? selected : nil
+        let chosen = visible.first { $0.id == selectedID } ?? visible.first
         let active = activeArtwork
-        let hotID = hotArtworkID
+        let hotID = likes.hottest(.island, among: visible.map(\.id))
         let colors = Set(visible.map(\.color))
         EagleGalleryLayout(typing: typing) {
             if let chosen {
@@ -225,7 +224,7 @@ struct IslandGalleryView: View {
         }
         // Apply stays fixed at the bottom, in reach of the thumb, and the wall goes on behind it.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !typing { actionBar }
+            if !typing, let chosen { actionBar(chosen, isActive: chosen.id == active?.id) }
         }
         .eagleScreenBackdrop()
         .navigationTitle(EagleLocalization.text(en: "Island Gallery", es: "Galería Island"))
@@ -246,8 +245,9 @@ struct IslandGalleryView: View {
                 .accessibilityLabel(EagleLocalization.text(en: "Refresh collection", es: "Actualizar colección"))
             }
         }
-        .sheet(isPresented: $showAccess) { accessSheet }
-        .sheet(isPresented: $showCustomMedia) {
+        .onChange(of: showCustomMedia || showAccess) { if $0 { underSheet = true } }
+        .sheet(isPresented: $showAccess, onDismiss: { underSheet = false }) { accessSheet }
+        .sheet(isPresented: $showCustomMedia, onDismiss: { underSheet = false }) {
             NavigationStack { EagleCustomMediaView(surface: .island) }
         }
         .task { await loadCatalog() }
@@ -293,7 +293,7 @@ struct IslandGalleryView: View {
     private var onYourIsland: String { EagleLocalization.text(en: "On your Island", es: "En tu isla") }
 
     /// Nothing moves behind a sheet.
-    private var covered: Bool { showCustomMedia || showAccess }
+    private var covered: Bool { showCustomMedia || showAccess || underSheet }
 
     private func stage(_ item: IslandGalleryArtwork, active: Bool) -> some View {
         EagleGalleryStage(
@@ -309,10 +309,7 @@ struct IslandGalleryView: View {
                 position: GalleryPosition(x: positionX, y: positionY)
             )
                 .contentShape(Rectangle())
-                .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { gesture in
-                    guard abs(gesture.translation.width) > abs(gesture.translation.height) else { return }
-                    animatedStep(gesture.translation.width < 0 ? 1 : -1)
-                })
+                .modifier(EagleStageSwipe(step: animatedStep))
                 .accessibilityAdjustableAction { animatedStep($0 == .increment ? 1 : -1) }
         } like: {
             EagleLikeButton(kind: .island, id: item.id, isLiked: favorites.contains(item.id), onArtwork: false) {
@@ -412,48 +409,46 @@ struct IslandGalleryView: View {
         .overlay { RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 1) }
     }
 
-    @ViewBuilder private var actionBar: some View {
-        if opened, let item = selected {
-            HStack(spacing: 10) {
-                Button {
-                    if !manager.dsready && !laraReady { showAccess = true }
-                    else { apply(item) }
-                } label: {
-                    HStack(spacing: 8) {
-                        if applying { EagleMarkSpinner(size: 18, color: EagleVisualTheme.actionText) }
-                        Text(!systemEffectsSupported
-                            ? previewOnlyTitle
-                            : (!(manager.dsready || laraReady)
-                                ? EagleLocalization.text(en: "Prepare to apply", es: "Preparar para aplicar")
-                                : (isActive(item)
-                                    ? EagleLocalization.text(en: "Reapply \(item.title)", es: "Reaplicar \(item.title)")
-                                    : EagleLocalization.text(en: "Apply \(item.title)", es: "Aplicar \(item.title)"))))
-                            .font(.headline)
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .foregroundStyle(EagleVisualTheme.actionText)
+    private func actionBar(_ item: IslandGalleryArtwork, isActive: Bool) -> some View {
+        HStack(spacing: 10) {
+            Button {
+                if !manager.dsready && !laraReady { showAccess = true }
+                else { apply(item) }
+            } label: {
+                HStack(spacing: 8) {
+                    if applying { EagleMarkSpinner(size: 18, color: EagleVisualTheme.actionText) }
+                    Text(!systemEffectsSupported
+                        ? previewOnlyTitle
+                        : (!(manager.dsready || laraReady)
+                            ? EagleLocalization.text(en: "Prepare to apply", es: "Preparar para aplicar")
+                            : (isActive
+                                ? EagleLocalization.text(en: "Reapply \(item.title)", es: "Reaplicar \(item.title)")
+                                : EagleLocalization.text(en: "Apply \(item.title)", es: "Aplicar \(item.title)"))))
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .buttonStyle(EagleApplyButtonStyle(busy: applying))
-                .disabled(!systemEffectsSupported)
-                .accessibilityIdentifier("island-apply")
-
-                if isActive(item) && (manager.dsready || laraReady) {
-                    Button(role: .destructive) { restore() } label: {
-                        Text(EagleLocalization.text(en: "Remove", es: "Quitar"))
-                            .foregroundStyle(.red)
-                    }
-                    .buttonStyle(EagleSecondaryButtonStyle(cornerRadius: 15))
-                    .accessibilityLabel(EagleLocalization.text(en: "Remove Island theme", es: "Quitar tema de Island"))
-                    .accessibilityIdentifier("island-remove")
-                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .foregroundStyle(EagleVisualTheme.actionText)
             }
-            .disabled(applying)
-            .eagleActionBar()
-            .environment(\.eagleActionBarFade, 74)
+            .buttonStyle(EagleApplyButtonStyle(busy: applying))
+            .disabled(!systemEffectsSupported)
+            .accessibilityIdentifier("island-apply")
+
+            if isActive && (manager.dsready || laraReady) {
+                Button(role: .destructive) { restore() } label: {
+                    Text(EagleLocalization.text(en: "Remove", es: "Quitar"))
+                        .foregroundStyle(.red)
+                }
+                .buttonStyle(EagleSecondaryButtonStyle(cornerRadius: 15))
+                .accessibilityLabel(EagleLocalization.text(en: "Remove Island theme", es: "Quitar tema de Island"))
+                .accessibilityIdentifier("island-remove")
+            }
         }
+        .disabled(applying)
+        .eagleActionBar()
+        .environment(\.eagleActionBarFade, 74)
     }
 
     private var accessSheet: some View {

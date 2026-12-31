@@ -1256,7 +1256,7 @@ final class EagleLiveConfigurationController {
         let extendedDockMayBeActive = UserDefaults.standard.bool(
             forKey: EagleStoredThemeValues.extendedDockMayBeActiveKey
         )
-        let validDockCapacity = EagleStoredThemeValues.sceneDockCapacity(
+        var validDockCapacity = EagleStoredThemeValues.sceneDockCapacity(
             dockCapacity, extendedMayBeActive: extendedDockMayBeActive
         )
         let requestedShape = iconShapeRaw.flatMap(EagleIconShape.init(rawValue:))
@@ -1298,7 +1298,7 @@ final class EagleLiveConfigurationController {
             ))
         }
 
-        let shouldApplyDock = validDockCapacity != nil
+        var shouldApplyDock = validDockCapacity != nil
         let shouldApplyIcons = applyIcons && (iconShapeRaw == nil || requestedShape != nil)
         guard shouldApplyDock || shouldApplyIcons else {
             return results
@@ -1319,6 +1319,46 @@ final class EagleLiveConfigurationController {
                 ))
             }
             return results
+        }
+        if let capacity = validDockCapacity,
+           let preparedAccess = EagleAccessManager.shared.preparedSpringBoardAuraAccess {
+            let manager = EagleAccessManager.shared
+            let targetPID = EagleAuraStudioAccess.currentSpringBoardPID()
+            var result: Int32 = -100
+            if targetPID > 0, targetPID != EagleSpringBoardProcessIdentity.busyPID,
+               UIApplication.shared.applicationState == .active,
+               !manager.dsrunning, !manager.rcrunning, !manager.vfsrunning,
+               !manager.sbxrunning, !manager.fileopinprogress, !manager.rcSafetyLocked,
+               !UserDefaults.standard.bool(forKey: EagleStoredThemeValues.extendedDockMayBeActiveKey) {
+                let accessBox = EagleSpringBoardAuraAccessBox(preparedAccess)
+                result = await withCheckedContinuation { continuation in
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        continuation.resume(returning: accessBox.value.applyDockCapacity(Int32(capacity)))
+                    }
+                }
+            }
+            let currentPID = EagleAuraStudioAccess.currentSpringBoardPID()
+            let applied = result == 0 && targetPID > 0 && currentPID == targetPID
+            if applied {
+                UserDefaults.standard.set(capacity, forKey: "eagle.dock.capacity")
+                UserDefaults.standard.set(false, forKey: EagleStoredThemeValues.extendedDockMayBeActiveKey)
+            }
+            results.append(.init(
+                component: .dockLayout,
+                state: applied ? .applied : .failed,
+                detail: applied
+                    ? EagleLocalization.text(
+                        en: "SpringBoard confirmed the \(capacity)-icon Dock capacity. Check the Home Screen for the visible result.",
+                        es: "SpringBoard confirmó la capacidad de \(capacity) iconos en el Dock. Comprueba el resultado visible en Inicio."
+                    )
+                    : EagleLocalization.text(
+                        en: "The prepared Dock request was not verified (result \(result)).",
+                        es: "No se verificó la solicitud del Dock preparado (resultado \(result))."
+                    )
+            ))
+            validDockCapacity = nil
+            shouldApplyDock = false
+            if !shouldApplyIcons { return results }
         }
         guard await prepareSpringBoardSession(), let process = EagleAccessManager.shared.sbProc else {
             let detail = EagleLocalization.text(
@@ -1473,6 +1513,10 @@ struct EagleSystemView: View {
     @State private var islandThemes: [IslandLiveTheme] = []
     @State private var namePages = 0
     @State private var iconPages = 0
+    @State private var processVerified = false
+    @State private var themeReadID = UUID()
+    /// The reading that has had time to be verified: until then nothing is said about it.
+    @State private var settledReadID: UUID?
     /// What the tools had saved when it was last read.
     @State private var saved: [String] = []
     @State private var attention = false
@@ -1528,11 +1572,33 @@ struct EagleSystemView: View {
             readThemes()
         }
         .onChange(of: needsAttention) { if let known = $0 { attention = known } }
-        .onDisappear { inFront = false }
+        .onDisappear {
+            inFront = false
+            themeReadID = UUID()
+        }
         .onChange(of: scenePhase) { if inFront, $0 == .active { readThemes() } }
         .onReceive(Self.changes) { _ in
             if inFront, EagleSurfaceTheme.saved() != saved { readThemes() }
         }
+        .task(id: themeReadID) {
+            guard inFront else { return }
+            let expectedID = themeReadID
+            let expectedSaved = saved
+            let running: Int32 = await withCheckedContinuation { continuation in
+                DispatchQueue.global(qos: .utility).async {
+                    continuation.resume(returning: EagleAuraStudioAccess.currentSpringBoardPID())
+                }
+            }
+            guard !Task.isCancelled, inFront, themeReadID == expectedID,
+                  EagleSurfaceTheme.saved() == expectedSaved else { return }
+            show(EagleSurfaceTheme.read(currentPID: running))
+        }
+        .task(id: themeReadID) {
+            let expectedID = themeReadID
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            if !Task.isCancelled { settledReadID = expectedID }
+        }
+        .refreshable { readThemes() }
         .task(id: island) {
             guard case .gallery(let id) = island, !islandThemes.contains(where: { $0.id == id }),
                   let catalog = try? await IslandLiveMedia.loadCatalog() else { return }
@@ -1570,7 +1636,15 @@ struct EagleSystemView: View {
                 }
             }
 
-            if island != nil || dock != nil {
+            if isUnverified {
+                Text(EagleLocalization.text(
+                    en: "Showing the last saved themes. The current Home Screen state could not be verified. Pull down to check again.",
+                    es: "Se muestran los últimos temas guardados. No se pudo verificar el estado actual de Inicio. Desliza hacia abajo para comprobarlo de nuevo."
+                ))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 6)
+            } else if island != nil || dock != nil {
                 Text(EagleLocalization.text(
                     en: "Restarting the iPhone returns the Island and the Dock to their original look.",
                     es: "Al reiniciar el iPhone, la Isla y el Dock vuelven a su aspecto original."
@@ -1603,21 +1677,22 @@ struct EagleSystemView: View {
 
     // MARK: What is on
 
-    /// The galleries' own check: what they saved counts while the Home Screen they changed is still running.
+    private var isUnverified: Bool { !processVerified && settledReadID == themeReadID }
+
+    /// Show saved artwork immediately, then verify its process through the same
+    /// engine-aware lookup as Apply. This read never prepares or applies a theme.
     private func readThemes() {
         saved = EagleSurfaceTheme.saved()
-        let running = "SpringBoard".withCString { find_process_pid($0) }
-        func isCurrent(_ stored: Int, _ surface: EagleSpringBoardEffectIdentity.Surface, _ model: String) -> Bool {
-            EagleSpringBoardEffectIdentity.isCurrent(
-                storedPID: stored, currentPID: running,
-                version: ProcessInfo.processInfo.operatingSystemVersion,
-                surface: surface, modelIdentifier: model
-            )
-        }
-        island = .onIsland { isCurrent($0, .island, EagleDynamicIslandCompatibility.current.modelIdentifier) }
-        dock = .onDock { isCurrent($0, .dock, devicemachine()) }
-        namePages = EagleSurfaceTheme.homePages("homeLabelColor") { running > 0 && $0 == Int(running) }
-        iconPages = EagleSurfaceTheme.homePages("homeIconNeon") { running > 0 && $0 == Int(running) }
+        show(EagleSurfaceTheme.read(currentPID: -1))
+        themeReadID = UUID()
+    }
+
+    private func show(_ readings: EagleSurfaceTheme.Readings) {
+        island = readings.island
+        dock = readings.dock
+        namePages = readings.namePages
+        iconPages = readings.iconPages
+        processVerified = readings.processVerified
     }
 
     private var islandArtwork: IslandGalleryArtwork? {
@@ -1646,7 +1721,10 @@ struct EagleSystemView: View {
 
     private func name(of theme: EagleSurfaceTheme?) -> String {
         switch theme {
-        case nil: return "Original"
+        case nil:
+            return !isUnverified ? "Original" : EagleLocalization.text(
+                en: "No saved theme", es: "Sin tema guardado"
+            )
         case .own: return EagleLocalization.text(en: "Your file", es: "Tu archivo")
         case .aura(let mode, _, _, _):
             return "Aura Studio · " + mode.title(localizedText: { EagleLocalization.text(en: $0, es: $1) })
@@ -1797,6 +1875,8 @@ struct EagleGuardianView: View {
     @State private var verificationTask: Task<Void, Never>?
     @State private var verificationToken: UUID?
     @State private var verifyingID: String?
+    /// It is usually checked at once: only when it takes longer does it say so.
+    @State private var isSlow = false
 
     var body: some View {
         let pendingIssue = guardian.pendingStatus.errorMessage
@@ -1808,7 +1888,7 @@ struct EagleGuardianView: View {
                     }
                 } else if case .present(let reference) = guardian.pendingStatus {
                     pendingCard(reference)
-                } else if case .checking = guardian.pendingStatus {
+                } else if case .checking = guardian.pendingStatus, isSlow {
                     ProgressView(EagleLocalization.text(en: "Checking…", es: "Comprobando…"))
                         .frame(maxWidth: .infinity)
                 }
@@ -1851,6 +1931,10 @@ struct EagleGuardianView: View {
         .navigationTitle("Guardian")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { guardian.refresh() }
+        .task {
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            isSlow = true
+        }
         .onDisappear {
             cancelVerification()
             restoreCandidate = nil

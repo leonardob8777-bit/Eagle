@@ -8,6 +8,14 @@ protocol EagleRemoteCallBackgroundHost: AnyObject, Sendable {
     var rcSafetyLocked: Bool { get }
     func quarantineRemoteCall(reason: String)
     func rcdestroy(completion: (() -> Void)?)
+    // Called once background work is fully idle, so the host can close the lara
+    // KRKW socket carrier before a force-quit SIGKILL walks a torn-down mbuf (#94).
+    func suspendKernelCarrierForBackground()
+}
+
+extension EagleRemoteCallBackgroundHost {
+    // Default no-op: only the live access manager wires the lara carrier.
+    func suspendKernelCarrierForBackground() {}
 }
 
 /// Owns foreground/background state and the OS time reservation. Native
@@ -77,6 +85,13 @@ final class EagleRemoteCallBackgroundCoordinator {
                 }
                 return
             }
+        }
+        if isBackgrounded {
+            // All kernel work is done and we are backgrounded: close the lara
+            // socket carrier now so a force-quit SIGKILL cannot tear down a
+            // kernel queue still pointing at our fake mbuf (#94). gCtx is kept,
+            // so returning to the foreground only re-arms the socket.
+            host.suspendKernelCarrierForBackground()
         }
         end()
     }

@@ -85,6 +85,8 @@ final class EagleEdgeBlurView: UIVisualEffectView {
     private let gradient = EagleEdgeGradientView()
     private var stops: (edge: Edge, fade: CGFloat, end: CGFloat, ends: CGFloat) = (.top, 0, 0, 0)
     private var spotlight: (centre: CGPoint, circle: CGFloat)?
+    /// What the gradient was last made for.
+    private var fitted: [CGFloat] = []
 
     init(radius: CGFloat) {
         self.radius = radius
@@ -144,6 +146,10 @@ final class EagleEdgeBlurView: UIVisualEffectView {
 
     private func fitGradient() {
         guard bounds.height > 0, bounds.width > 0 else { return }
+        let wanted = [bounds.width, bounds.height, CGFloat(stops.edge.rawValue), stops.fade, stops.end, stops.ends]
+            + (spotlight.map { [$0.centre.x, $0.centre.y, $0.circle] } ?? [])
+        guard wanted != fitted else { return }
+        fitted = wanted
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         gradient.frame = bounds

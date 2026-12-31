@@ -140,6 +140,9 @@ typedef struct {
     uint64_t slide_candidates_va[16];
     // per-build ANE template crafting (signed profile.ane_template, CI schema)
     bool ane_template_valid;
+    bool ane_template_has_hash;
+    uint64_t ane_template_size;
+    uint8_t ane_template_sha256[32];
     uint32_t at_slots_x20_lo, at_slots_x20_hi, at_slots_x21_lo, at_slots_x21_hi;
     uint32_t at_slots_x28_lo, at_slots_x28_hi, at_slots_x20_add, at_slots_x28_add;
     uint32_t at_store_offset;
@@ -155,6 +158,30 @@ typedef struct {
     uint32_t po_w_x20_lo_value, po_w_x20_lo_zero, po_w_x20_hi_value, po_w_x20_hi_zero;
     uint32_t po_w_x21_lo_value, po_w_x21_lo_zero, po_w_x21_hi_value, po_w_x21_hi_zero;
     uint32_t po_w_x28_add_zero, po_w_x28_add_value, po_w_x20_add_zero, po_w_x20_add_zero2;
+    // Sealed Terminus-style profile blocks (ios-offsets-db eeb72393)
+    bool templates_valid;
+    uint8_t templates_catalog_sha[32];
+    char templates_read_name[64], templates_write_name[64], templates_exact_name[64], templates_zero_name[64];
+    uint64_t templates_read_size, templates_write_size, templates_exact_size, templates_zero_size;
+    uint8_t templates_read_sha[32], templates_write_sha[32], templates_exact_sha[32], templates_zero_sha[32];
+    bool read_relay_valid;
+    uint64_t relay_host_control, relay_host_data;
+    uint32_t relay_host_size, relay_zero_map, relay_read_low, relay_read_high, relay_write_low, relay_write_high;
+    uint32_t relay_link_offset, relay_exact_bind;
+    char relay_variant[16];
+    bool bulk_read_valid;
+    uint64_t bulk_control_base, bulk_data_base, bulk_ack_control_base, bulk_ack_data_base;
+    uint32_t bulk_flavor, bulk_count, bulk_ack_flavor, bulk_ack_count;
+    bool remote_call_valid;
+    uint32_t rc_thread_machine_flags, rc_thread_options, rc_thread_t_tro, rc_thread_ro_tro_proc, rc_thread_ro_tro_task, rc_thread_ro_tro_exc_actions;
+    uint32_t rc_thread_mach_exc_info_code, rc_thread_mach_exc_info_subcode, rc_thread_mach_exc_info_exception_type, rc_thread_mach_exc_info_os_reason;
+    uint32_t rc_thread_ast, rc_thread_ctid, rc_thread_machine_CpuDatap, rc_thread_machine_contextdata, rc_thread_machine_kstackptr, rc_thread_machine_upcb;
+    uint32_t rc_thread_machine_jop_pid, rc_thread_machine_rop_pid, rc_thread_task_threads_next, rc_thread_task_threads_prev, rc_thread_id, rc_thread_cthread_self, rc_thread_mutex_lck_mtx_s;
+    uint32_t rc_task_exc_guard, rc_task_itk_space, rc_task_map, rc_task_proc_ro, rc_task_size, rc_proc_task_alloc, rc_cpu_pending_ast, rc_vm_map_pmap;
+    bool carrier_block_valid;
+    char carrier_ane_generation[8];
+    bool invariants_checked;
+    char invariants_error[128];
 } lara_profile_extra_t;
 
 extern lara_profile_extra_t gProfileExtra;
@@ -171,6 +198,8 @@ uint64_t lara_profile_preserve_ptr(uint64_t raw);
 // Combine a resolved pointer with the wide-VA low-nibble MTE tag from raw
 // (bits 59:56), canonicalizing the high nibble to 0xf.
 uint64_t lara_profile_preserve_tag(uint64_t raw, uint64_t resolved);
+// Observe a raw pointer read from kernel memory (wide-VA tag-mode detection).
+void lara_profile_note_raw_ptr(uint64_t raw);
 bool lara_profile_is_kptr(uint64_t raw);
 // True only if raw is already a logical pointer (wide-VA bits 63:60 == 0xf
 // and canonical address bits), not a raw PAC-signed pointer.

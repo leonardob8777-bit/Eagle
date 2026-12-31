@@ -96,6 +96,23 @@ nonisolated protocol EagleSpringBoardAuraAccess {
         blue: Int32,
         enabled: Bool
     ) -> Int32
+
+    /// Standard Dock capacity only. Zero confirms the renderer's readback;
+    /// -100 means unavailable and -101 rejects counts outside 4...6.
+    func applyDockCapacity(_ count: Int32) -> Int32
+
+    /// Explicit read-only Island layout diagnostic. Nonnegative values report
+    /// inspection status, never support for changing the native cutouts.
+    func inspectIslandCutouts() -> Int32
+
+    /// Explicit read-only Dock background diagnostic. Inspection status does
+    /// not admit or apply a Dock modification.
+    func inspectDockBackground() -> Int32
+
+    /// Changes only the owned native background property. Zero confirms the
+    /// property operation; this is not an Aura surface bitmask. -100 is unavailable.
+    func setDockBackgroundHidden(_ hidden: Bool) -> Int32
+    func setIslandBackgroundHidden(_ hidden: Bool) -> Int32
 }
 
 /// Carries a prepared engine across a background dispatch. The existential is
@@ -133,4 +150,10 @@ extension EagleSpringBoardAuraAccess {
     func applyLabelColor(
         red: Int32, green: Int32, blue: Int32, enabled: Bool
     ) -> Int32 { -100 }
+
+    func applyDockCapacity(_ count: Int32) -> Int32 { -100 }
+    func inspectIslandCutouts() -> Int32 { -100 }
+    func inspectDockBackground() -> Int32 { -100 }
+    func setDockBackgroundHidden(_ hidden: Bool) -> Int32 { -100 }
+    func setIslandBackgroundHidden(_ hidden: Bool) -> Int32 { -100 }
 }

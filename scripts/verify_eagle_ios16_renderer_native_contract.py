@@ -254,7 +254,7 @@ def verify_critical_guards(source: str) -> None:
     assert '? eagle_main_msg(proc, color, "CGColor"' in palette
     animation = body("static bool eagle_add_aura_palette(", source)
     assert "? (ios16Candidate" in animation
-    assert "? values" in animation
+    assert "? (ios16Candidate\n            ? values" in animation
 
     dock_host = body("static uint64_t eagle_aura_dock_view_ios16(", source)
     ordered(
@@ -340,7 +340,8 @@ mutations = (
     ("static uint64_t eagle_aura_palette_values(",
      "? eagle_dock_palette_color(", "? eagle_remote_rgba("),
     ("static bool eagle_add_aura_palette(",
-     "? values", "? eagle_aura_palette_values(proc, 1.0, phaseOffset, mode)"),
+     "? (ios16Candidate\n            ? values",
+     "? (ios16Candidate\n            ? eagle_aura_palette_values(proc, 1.0, phaseOffset, mode)"),
     ("static uint64_t eagle_aura_dock_view_ios16(",
      "object_getClass, dock) == dockClass",
      "object_getClass, dock) != dockClass"),

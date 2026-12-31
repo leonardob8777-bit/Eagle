@@ -88,7 +88,7 @@ struct EagleSystemDock: View {
                 GeometryReader { proxy in
                     let height = proxy.size.height
                     let outline = RoundedRectangle(cornerRadius: height * 40 / 102.333333, style: .circular)
-                    content(outline, height)
+                    content(outline, proxy.size)
                         .overlay {
                             HStack(spacing: height * 0.25) {
                                 ForEach(EagleStageAppIcon.App.allCases) { app in
@@ -103,7 +103,8 @@ struct EagleSystemDock: View {
     }
 
     @ViewBuilder
-    private func content(_ outline: RoundedRectangle, _ height: CGFloat) -> some View {
+    private func content(_ outline: RoundedRectangle, _ size: CGSize) -> some View {
+        let height = size.height
         if let artwork {
             EagleGalleryArt(url: artwork.presentationPreviewURL, pixels: 1100, playing: artwork.frameCount > 1) {
                 plain(outline)
@@ -116,20 +117,54 @@ struct EagleSystemDock: View {
                 .clipShape(outline)
         } else if case .aura(let mode, let red, let green, let blue) = theme {
             let color = Color(red: Double(red) / 255, green: Double(green) / 255, blue: Double(blue) / 255)
-            let styles = EagleAuraStudioPreviewStyles(
-                mode: { _ in mode }, color: { _ in color }, tintFillColor: { color }
-            )
-            let moves = [.rainbow, .pulse].contains(mode) && !reduceMotion
-            TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !moves || scenePhase != .active)) { context in
-                plain(outline)
-                    .overlay { outline.strokeBorder(styles.previewRingStyle(for: .dock), lineWidth: height * 0.04) }
-                    .hueRotation(.degrees(
-                        mode == .rainbow && moves ? EagleAuraStudioPreview.spectrumPhase(at: context.date) * 360 : 0
-                    ))
-                    .opacity(mode == .pulse && moves ? EagleAuraStudioPreview.pulseLevel(at: context.date) : 1)
+            if mode.fillsDockBackground {
+                filledAura(mode, color, size)
+            } else {
+                let styles = EagleAuraStudioPreviewStyles(
+                    mode: { _ in mode }, color: { _ in color }, tintFillColor: { color }
+                )
+                let moves = [.rainbow, .pulse].contains(mode) && !reduceMotion
+                TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !moves || scenePhase != .active)) { context in
+                    plain(outline)
+                        .overlay { outline.strokeBorder(styles.previewRingStyle(for: .dock), lineWidth: height * 0.04) }
+                        .hueRotation(.degrees(
+                            mode == .rainbow && moves ? EagleAuraStudioPreview.spectrumPhase(at: context.date) * 360 : 0
+                        ))
+                        .opacity(mode == .pulse && moves ? EagleAuraStudioPreview.pulseLevel(at: context.date) : 1)
+                }
             }
         } else {
             plain(outline)
+        }
+    }
+
+    /// The same filled color, palette and signature artwork as Aura Studio.
+    /// The System card supplies its own measured preview size; app icons stay
+    /// above this drawing in the shared outer overlay.
+    private func filledAura(_ mode: EagleAuraStudioMode, _ color: Color, _ size: CGSize) -> some View {
+        let styles = EagleAuraStudioPreviewStyles(
+            mode: { _ in mode }, color: { _ in color }, tintFillColor: { color }
+        )
+        let scale = max(size.height / 102.3333333333, 0.001)
+        let outline = RoundedRectangle(cornerRadius: 40 * scale, style: .continuous)
+        let moves = [.solidRainbow, .eagleDock].contains(mode) && !reduceMotion && scenePhase == .active
+        return TimelineView(.animation(
+            minimumInterval: mode == .eagleDock ? 1.0 / 20 : 1.0 / 60,
+            paused: !moves
+        )) { context in
+            if mode == .eagleDock {
+                styles.dockSignature(
+                    size: size,
+                    phase: moves ? EagleAuraStudioPreview.signaturePhase(at: context.date) : 0
+                )
+            } else {
+                let phase = moves ? EagleAuraStudioPreview.dockRainbowPhase(at: context.date) : 0
+                let light = mode == .solidRainbow ? styles.dockPaletteColor(phase: phase) : color
+                outline
+                    .fill(styles.dockFillStyle(for: mode, phase: phase))
+                    .overlay { outline.strokeBorder(light, lineWidth: 3 * scale) }
+                    .shadow(color: light.opacity(0.85), radius: 13 * scale)
+            }
         }
     }
 

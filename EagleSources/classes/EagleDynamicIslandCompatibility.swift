@@ -45,7 +45,8 @@ struct EagleDynamicIslandCompatibility: Equatable {
             "live=\(canAttemptLiveIslandAura ? "allowed" : "blocked")"
     }
 
-    static var current: EagleDynamicIslandCompatibility {
+    /// Neither the model nor the simulator changes while Eagle is open.
+    static let current: EagleDynamicIslandCompatibility = {
         let runtimeMachine = devicemachine()
 #if targetEnvironment(simulator)
         let isSimulator = true
@@ -67,7 +68,7 @@ struct EagleDynamicIslandCompatibility: Equatable {
             modelIdentifier: modelIdentifier,
             isSimulator: isSimulator
         )
-    }
+    }()
 
     /// Pure classification entry point kept internal so generic/Simulator
     /// builds can exercise every known model without requiring a device.

@@ -194,12 +194,24 @@ private final class EagleGalleryFramesView: UIView {
         self.playing = playing
         if mediaID != media?.id {
             mediaID = media?.id
-            // The last frame stays on screen while the file itself is let go.
-            reader = media.flatMap { EagleGalleryFrameReader($0.data, pixels: pixels) }
-            shown = nil
-            reading = false
-            if reader != nil { draw(playing ? currentFrame : 0) }
+            if let media {
+                EagleGalleryFrameReader.open(media.data, pixels: pixels) { [weak self] reader in
+                    guard let self, mediaID == media.id else { return }
+                    use(reader)
+                }
+            } else {
+                // The last frame stays on screen while the file itself is let go.
+                use(nil)
+            }
         }
+        runClock()
+    }
+
+    private func use(_ reader: EagleGalleryFrameReader?) {
+        self.reader = reader
+        shown = nil
+        reading = false
+        if reader != nil { draw(playing ? currentFrame : 0) }
         runClock()
     }
 
@@ -262,10 +274,20 @@ nonisolated final class EagleGalleryFrameReader: @unchecked Sendable {
     init?(_ data: Data, pixels: Int) {
         guard let source = CGImageSourceCreateWithData(
             data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary
-        ), CGImageSourceGetCount(source) > 0 else { return nil }
+        ) else { return nil }
+        // An animation is read to its end to find out how many it has: once is enough.
+        count = CGImageSourceGetCount(source)
+        guard count > 0 else { return nil }
         self.source = source
         self.pixels = pixels
-        count = CGImageSourceGetCount(source)
+    }
+
+    /// Away from the main thread, which is bringing the screen in when the artwork opens.
+    static func open(_ data: Data, pixels: Int, then use: @escaping @MainActor (EagleGalleryFrameReader?) -> Void) {
+        queue.async {
+            let reader = EagleGalleryFrameReader(data, pixels: pixels)
+            DispatchQueue.main.async { use(reader) }
+        }
     }
 
     func read(_ index: Int, then show: @escaping @MainActor (CGImage?) -> Void) {

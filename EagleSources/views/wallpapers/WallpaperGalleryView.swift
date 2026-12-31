@@ -59,6 +59,8 @@ struct WallpaperGalleryView: View {
     @State private var watching: EagleWallpaper?
     @State private var kamuiResult: String?
     @State private var choosingKamuiInstallMethod = false
+    /// Whether there is one of Eagle's to restore. It is in a file: not read each time the screen is drawn.
+    @State private var hasInstalled = false
     @AppStorage("eagle.posterBoard.installationMethod") private var kamuiInstallMethod = "unknown"
     @AppStorage(EaglePosterBoardAccesses.experimentalPreferenceKey) private var experimentalAdapter = "kamui"
 
@@ -135,6 +137,8 @@ struct WallpaperGalleryView: View {
             // "Add to Wallpapers" stays fixed at the bottom; Prepare takes its place until Eagle is ready.
             EagleWallpaperInstallBar(wallpaper: chosen)
         }
+        .onAppear(perform: lookForInstalled)
+        .onChange(of: gallery.installingID) { if $0 == nil { lookForInstalled() } }
         .modifier(EagleGalleryOrder(kind: .wallpaper, hasThemes: !gallery.wallpapers.isEmpty))
         .task {
             // Home may be loading it. What is here may also be the list of the last time.
@@ -276,7 +280,7 @@ struct WallpaperGalleryView: View {
                     ), systemImage: "checkmark.shield")
                 }
                 .disabled((!laraWallpaperRoute && kamuiInstallMethod == "unknown") || gallery.installingID != nil)
-                if EaglePosterBoardAccesses.selected.latestInstalledDestination != nil {
+                if hasInstalled {
                     Button {
                         if wallpaperRestorePaused {
                             diagnoseKamuiAccess(method: wallpaperAccessMethod)
@@ -322,6 +326,10 @@ struct WallpaperGalleryView: View {
         }
     }
 
+    private func lookForInstalled() {
+        hasInstalled = EaglePosterBoardAccesses.selected.latestInstalledDestination != nil
+    }
+
     private func restoreLatestKamuiWallpaper() {
         let engine = EaglePosterBoardAccesses.selected
         guard let destination = engine.latestInstalledDestination else { return }
@@ -329,6 +337,7 @@ struct WallpaperGalleryView: View {
             kamuiResult = await EaglePosterBoardDiagnosticService.live.restore(
                 engine: engine, destination: destination, method: wallpaperAccessMethod
             )
+            lookForInstalled()
         }
     }
 

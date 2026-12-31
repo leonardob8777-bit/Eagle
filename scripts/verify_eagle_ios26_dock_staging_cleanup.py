@@ -40,6 +40,9 @@ opening = apply.index(finally_marker) + len(finally_marker) - 1
 cleanup, _ = balanced_block(apply, opening)
 assert "if (!callerOwnsView) RemoteArbCall(proc, objc_release, view);" in overlay
 assert "bool outlineRemoved =" in cleanup and "bool glowRemoved =" in cleanup
+plane_end = SOURCE.index("} EagleAuraDockIconPlane;") + len("} EagleAuraDockIconPlane;")
+plane_start = SOURCE.rfind("typedef struct {", 0, plane_end)
+plane_type = SOURCE[plane_start:plane_end]
 
 fixture = r'''
 #import <Foundation/Foundation.h>
@@ -56,11 +59,15 @@ fixture = r'''
 @implementation RemoteCall
 @end
 
+/* EXTRACTED_ICON_PLANE */
+
 static const NSInteger kEagleDockAuraStagingTag = 0xEA727;
 static const NSInteger kEagleDockAuraGlowStagingTag = 0xEA728;
 static const NSInteger kEagleDockAuraTag = 0xEA725;
 static const NSInteger kEagleDockAuraGlowTag = 0xEA726;
 static bool gEagleIOS16DockRendererActive = false;
+// This ownership fixture deliberately exercises the established iOS 26 path.
+static NSInteger rc_runtime_ios_major_version(void) { return 26; }
 static struct { bool budgetExceeded; bool cleanupBudgetExceeded; } gEagleRuntimeCache;
 static uint64_t gSuperview[4096];
 static uint64_t gTag[4096];
@@ -222,6 +229,11 @@ static bool eagle_aura_ios26_restore_prior_dock_view(RemoteCall *proc,
                                                       NSInteger tag) {
     (void)proc; (void)dock; (void)tag; return view == 0;
 }
+static bool eagle_aura_dock_position_below_icons(RemoteCall *proc,
+    uint64_t dock, uint64_t view, const EagleAuraDockIconPlane *plane, bool artwork) {
+    (void)proc; (void)dock; (void)view; (void)plane; (void)artwork;
+    return false; // The iOS 26 fixture must never enter the split-host path.
+}
 
 /* EXTRACTED_OVERLAY */
 
@@ -231,6 +243,9 @@ static int runExtractedCleanup(RemoteCall *proc, uint64_t dock,
     int result = -21;
     uint64_t oldOutline = 0;
     uint64_t oldGlow = 0;
+    uint64_t oldOutlineParent = dock;
+    uint64_t oldGlowParent = dock;
+    EagleAuraDockIconPlane iconPlane = {0};
     bool touchedOld = false;
     bool oldDetachAttempted = false;
 /* EXTRACTED_CLEANUP */
@@ -247,10 +262,10 @@ static int runCase(int failedRemoves, bool expectFullCleanup) {
     CGRect frame = CGRectMake(0, 0, 300, 80);
     bool glowReady = eagle_aura_install_overlay(
         proc, dock, kEagleDockAuraGlowStagingTag, frame,
-        600, 600, 1, 28, 1, 26, true, "glow", NULL, &stagedGlow);
+        600, 600, 1, 28, 1, 26, 0, true, "glow", NULL, &stagedGlow, NULL);
     bool outlineReady = eagle_aura_install_overlay(
         proc, dock, kEagleDockAuraStagingTag, frame,
-        600, 600, 1, 33, 3, 22, false, "outline", NULL, &stagedOutline);
+        600, 600, 1, 33, 3, 22, 0, false, "outline", NULL, &stagedOutline, NULL);
     if (glowReady || outlineReady || !stagedGlow || !stagedOutline ||
         stagedGlow == stagedOutline ||
         gReleaseCount[stagedGlow] || gReleaseCount[stagedOutline]) return 1;
@@ -280,6 +295,7 @@ int main(void) {
 }
 '''
 
+fixture = fixture.replace("/* EXTRACTED_ICON_PLANE */", plane_type)
 fixture = fixture.replace("/* EXTRACTED_OVERLAY */", overlay)
 fixture = fixture.replace("/* EXTRACTED_CLEANUP */", cleanup)
 with tempfile.TemporaryDirectory(prefix="eagle-ios26-dock-staging-") as temporary:

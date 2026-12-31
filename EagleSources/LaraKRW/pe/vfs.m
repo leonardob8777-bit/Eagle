@@ -677,7 +677,7 @@ int vfs_overwritebytes(const char *path, off_t offset, const void *data, size_t 
         close(fd); return -1;
     }
 
-    char *mapped = mmap((void *)0x100000000ULL, file_size, PROT_READ, MAP_PRIVATE, fd, 0);
+    char *mapped = mmap((void *)0x100000000ULL, file_size, PROT_READ, MAP_SHARED, fd, 0);
     if (mapped == MAP_FAILED) { close(fd); return -1; }
 
     uint64_t task = gettask();

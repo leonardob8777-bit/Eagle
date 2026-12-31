@@ -38,8 +38,19 @@ enum EaglePrepareAttemptJournal {
         var completedAt: String?
     }
 
+    private struct History: Codable {
+        let schemaVersion: Int
+        let records: [Record]
+    }
+
+    private enum HistoryRead {
+        case available([Record])
+        case unavailable
+    }
+
     private static let lock = NSLock()
     private static let maximumRecordBytes = 64 * 1024
+    private static let maximumHistoryCount = 8
     private static let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -87,9 +98,9 @@ enum EaglePrepareAttemptJournal {
         return .started(record.attemptID)
     }
 
-    /// Starts the latest public Prepare attempt. Unlike the private one-shot
-    /// lab journal, normal Prepare replaces the preceding record so field
-    /// reports describe the operation the user just requested.
+    /// Starts the latest public Prepare attempt, preserving the preceding
+    /// checkpoint first. A successful retry must not erase an interrupted
+    /// attempt. This adds no progress observer or native-phase I/O.
     static func beginLatest(
         route: String,
         machine: String,
@@ -98,6 +109,9 @@ enum EaglePrepareAttemptJournal {
         lock.lock()
         defer { lock.unlock() }
 
+        // Preserve existing evidence if it cannot be read or archived. A nil
+        // diagnostic token does not change the caller's Prepare admission.
+        guard archiveLatestIfPresent() else { return nil }
         let now = timestamp()
         let os = ProcessInfo.processInfo.operatingSystemVersion
         let record = Record(
@@ -175,11 +189,29 @@ enum EaglePrepareAttemptJournal {
         lock.lock()
         defer { lock.unlock() }
 
-        guard let record = load() else {
-            return "Last Prepare checkpoint: none"
-        }
-
         let currentBootIdentifier = bootIdentifier()
+        let latest = load()
+        let text = latest.map {
+            diagnosticText(for: $0, heading: "Last Prepare checkpoint:",
+                           currentBootIdentifier: currentBootIdentifier)
+        } ?? "Last Prepare checkpoint: none"
+        switch loadHistory() {
+        case .available(let records):
+            let previous = records.filter { $0.attemptID != latest?.attemptID }
+            guard !previous.isEmpty else { return text }
+            return text + "\n\nPrevious Prepare checkpoints (oldest first, at most 8):\n" +
+                previous.map {
+                    diagnosticText(for: $0, heading: "Previous Prepare checkpoint:",
+                                   currentBootIdentifier: currentBootIdentifier)
+                }.joined(separator: "\n\n")
+        case .unavailable:
+            return text + "\n\nPrevious Prepare checkpoints: unavailable; stored history preserved"
+        }
+    }
+
+    private static func diagnosticText(
+        for record: Record, heading: String, currentBootIdentifier: String
+    ) -> String {
         let storedBootKnown = record.bootIdentifier != "unknown"
         let currentBootKnown = currentBootIdentifier != "unknown"
         let outcome: String
@@ -194,7 +226,7 @@ enum EaglePrepareAttemptJournal {
         }
 
         return """
-        Last Prepare checkpoint:
+        \(heading)
           attempt: \(record.attemptID)
           route: \(record.route)
           device/build: \(record.machine) / \(record.systemBuild)
@@ -205,6 +237,75 @@ enum EaglePrepareAttemptJournal {
           updated: \(record.updatedAt)
           detail: \(record.detail ?? "none")
         """
+    }
+
+    /// Called only before arming a new public attempt, under the same lock.
+    /// The private one-shot journal's begin/read/mark semantics are unchanged.
+    private static func archiveLatestIfPresent() -> Bool {
+        guard let url = journalURL(), let present = itemPresent(at: url) else { return false }
+        guard present else { return true }
+        guard let record = load(), record.schemaVersion == 1,
+              UUID(uuidString: record.attemptID) != nil,
+              case .available(var records) = loadHistory() else { return false }
+        records.removeAll { $0.attemptID == record.attemptID }
+        records.append(record)
+        if records.count > maximumHistoryCount {
+            records.removeFirst(records.count - maximumHistoryCount)
+        }
+        return writeHistory(History(schemaVersion: 1, records: records))
+    }
+
+    private static func itemPresent(at url: URL) -> Bool? {
+        var status = stat()
+        let result = url.path.withCString { Darwin.lstat($0, &status) }
+        if result == 0 { return true }
+        return errno == ENOENT ? false : nil
+    }
+
+    private static func historyURL(createDirectory: Bool = false) -> URL? {
+        journalURL(createDirectory: createDirectory)?
+            .deletingLastPathComponent()
+            .appendingPathComponent("previous-attempts.json")
+    }
+
+    private static func loadHistory() -> HistoryRead {
+        guard let url = historyURL(), let present = itemPresent(at: url) else { return .unavailable }
+        guard present else { return .available([]) }
+        guard let data = readJournalData(at: url, maximumBytes: maximumRecordBytes),
+              let history = try? JSONDecoder().decode(History.self, from: data),
+              history.schemaVersion == 1, history.records.count <= maximumHistoryCount,
+              history.records.allSatisfy({ $0.schemaVersion == 1 && UUID(uuidString: $0.attemptID) != nil }),
+              Set(history.records.map(\.attemptID)).count == history.records.count else {
+            return .unavailable
+        }
+        return .available(history.records)
+    }
+
+    private static func writeHistory(_ history: History) -> Bool {
+        guard let url = historyURL(createDirectory: true),
+              let data = try? encoder.encode(history), data.count <= maximumRecordBytes else {
+            return false
+        }
+        do {
+            try data.write(to: url, options: .atomic)
+            let descriptor = url.path.withCString {
+                Darwin.open($0, O_WRONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+            }
+            guard descriptor >= 0 else { return false }
+            defer { Darwin.close(descriptor) }
+            var status = stat()
+            guard Darwin.fstat(descriptor, &status) == 0,
+                  status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+                  status.st_nlink == 1, status.st_size == Int64(data.count),
+                  Darwin.fsync(descriptor) == 0 else { return false }
+            try? FileManager.default.setAttributes(
+                [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+                ofItemAtPath: url.path
+            )
+            return readJournalData(at: url, maximumBytes: maximumRecordBytes) == data
+        } catch {
+            return false
+        }
     }
 
     private static func load() -> Record? {

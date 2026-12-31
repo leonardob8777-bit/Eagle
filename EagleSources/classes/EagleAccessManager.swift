@@ -124,6 +124,7 @@ final class EagleAccessManager: ObservableObject {
     var rcSafetyLocked: Bool { remoteSafety.isLocked }
     var rcSafetyReason: String? { remoteSafety.reason }
     @Published var showrespring: Bool = false
+    private var respringPresentationID: UUID?
     
     @Published var showLogs: Bool = false
     
@@ -169,6 +170,17 @@ final class EagleAccessManager: ObservableObject {
 
     func remoteAppDidBecomeActive() {
         remoteBackground.appDidBecomeActive(store: remoteSessions, host: self)
+        // Re-arm the lara socket carrier if we still hold kernel R/W (it is
+        // closed on background to survive a force-quit SIGKILL). Returns <0 and
+        // is ignored when there is no live kernel session.
+        _ = lk_resume_carrier()
+    }
+
+    // EagleRemoteCallBackgroundHost: the background coordinator calls this once
+    // all kernel work is idle. Closing the lara carrier here — not directly in
+    // didEnterBackground — guarantees any async rcdestroy has finished using it.
+    func suspendKernelCarrierForBackground() {
+        lk_suspend_carrier()
     }
 
     private func beginRemoteBackgroundTask() {
@@ -478,7 +490,35 @@ final class EagleAccessManager: ObservableObject {
     }
     
     func respring() {
+        guard !showrespring, respringPresentationID == nil else { return }
+        #if DISABLE_REMOTECALL
+        let remoteWorkInProgress = false
+        #else
+        let remoteWorkInProgress = rcrunning
+        #endif
+        guard !dsrunning, !vfsrunning, !sbxrunning, !fileopinprogress, !remoteWorkInProgress else {
+            EagleNotifications.shared.show(
+                title: "Eagle",
+                message: EagleLocalization.text(
+                    en: "Wait for the current operation and return to Eagle.",
+                    es: "Espera a que termine la operación y vuelve a Eagle."
+                ),
+                kind: .information
+            )
+            return
+        }
+        let presentationID = UUID()
+        respringPresentationID = presentationID
         showrespring = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, self.respringPresentationID == presentationID else { return }
+            self.clearRespringPresentation()
+        }
+    }
+
+    func clearRespringPresentation() {
+        respringPresentationID = nil
+        showrespring = false
     }
     
     func vfsinit(completion: ((Bool) -> Void)? = nil) {

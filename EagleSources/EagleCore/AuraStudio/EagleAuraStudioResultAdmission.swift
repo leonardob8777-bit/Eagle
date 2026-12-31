@@ -44,16 +44,9 @@ struct EagleAuraStudioResultAdmission {
                 "step.native.late",
                 "op=\(operationID) module=\(stepEnglishName) result=\(result)"
             )
-            if (springBoardPID != EagleSpringBoardProcessIdentity.busyPID &&
-                springBoardPID != targetPID) ||
-                (liveSpringBoardPID != EagleSpringBoardProcessIdentity.busyPID &&
-                 liveSpringBoardPID != targetPID) {
-                writeActiveFlags(0)
-                writeActiveMode(0)
-                writeIslandMode(0)
-                writeDockMode(0)
-                writeSpringBoardPID(0)
-            }
+            // This result no longer owns the UI operation. Its old target PID
+            // must not erase a receipt written by a newer operation. The live
+            // operation below still invalidates its own confirmed PID change.
             endExclusive("Aura \(stepEnglishName) \(operationID)")
             return false
         }

@@ -11,8 +11,6 @@ struct EagleAuraStudioSurfacePicker {
     let operationInProgress: () -> Bool
     let modeTitle: (EagleAuraStudioTarget) -> String
     let localizedText: (String, String) -> String
-    var readEditingBattery: (() -> Bool)? = nil
-    var writeEditingBattery: ((Bool) -> Void)? = nil
 
     var surfaceProfilesCard: some View {
         HStack(spacing: 8) {
@@ -20,18 +18,14 @@ struct EagleAuraStudioSurfacePicker {
                 profileButton(for: target)
             }
             homeIconCompactLink
-            if writeEditingBattery != nil {
-                batteryCompactLink
-            }
         }
     }
 
     func profileButton(for target: EagleAuraStudioTarget) -> some View {
-        let isSelected = !readEditingIcons() && !(readEditingBattery?() ?? false) && readTarget() == target
+        let isSelected = !readEditingIcons() && readTarget() == target
         let isHardwareAvailable = target != .island || islandAvailable()
 
         return Button {
-            writeEditingBattery?(false)
             writeEditingIcons(false)
             writeTarget(target)
         } label: {
@@ -57,7 +51,6 @@ struct EagleAuraStudioSurfacePicker {
 
     var homeIconCompactLink: some View {
         Button {
-            writeEditingBattery?(false)
             writeEditingIcons(true)
         } label: {
             tile(title: localizedText("Icons", "Iconos"), selected: readEditingIcons())
@@ -65,18 +58,6 @@ struct EagleAuraStudioSurfacePicker {
         .buttonStyle(EaglePressableStyle(kind: .card))
         .disabled(operationInProgress())
         .accessibilityLabel(localizedText("Home Icon Neon", "Neón de iconos"))
-    }
-
-    var batteryCompactLink: some View {
-        Button {
-            writeEditingIcons(false)
-            writeEditingBattery?(true)
-        } label: {
-            tile(title: localizedText("Battery", "Batería"), selected: readEditingBattery?() ?? false)
-        }
-        .buttonStyle(EaglePressableStyle(kind: .card))
-        .disabled(operationInProgress())
-        .accessibilityLabel(localizedText("Battery appearance", "Apariencia de batería"))
     }
 
     /// One option. Solid colours, so it reads the same on the light top of the backdrop as on the dark:

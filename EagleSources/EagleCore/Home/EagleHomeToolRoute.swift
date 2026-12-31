@@ -10,10 +10,14 @@ nonisolated enum EagleHomeToolRoute: String, CaseIterable, Identifiable {
     case dock
     case islandGallery
     case dockGallery
+    case battery
     case hideSurfaces
     case advancedSettings
 
     var id: String { rawValue }
+
+    /// Reserved UI entry; access, hardware and release channels cannot unlock it.
+    var isPermanentlyLocked: Bool { self == .battery }
 
     var title: String {
         switch self {
@@ -28,6 +32,8 @@ nonisolated enum EagleHomeToolRoute: String, CaseIterable, Identifiable {
             return EagleLocalization.text(en: "Island Gallery", es: "Galería Island")
         case .dockGallery:
             return EagleLocalization.text(en: "Dock Gallery", es: "Galería Dock")
+        case .battery:
+            return EagleLocalization.text(en: "Battery", es: "Batería")
         case .hideSurfaces:
             return EagleLocalization.text(en: "Hide Island & Dock Background", es: "Ocultar isla y fondo del Dock")
         case .advancedSettings:
@@ -62,6 +68,8 @@ nonisolated enum EagleHomeToolRoute: String, CaseIterable, Identifiable {
                 en: "Artwork behind your Dock apps",
                 es: "Arte detrás de las apps del Dock"
             )
+        case .battery:
+            return EagleLocalization.text(en: "Reserved for a future update", es: "Reservado para una futura actualización")
         case .advancedSettings:
             return EagleLocalization.text(en: "Expert controls", es: "Controles expertos")
         case .auraStudio:
@@ -83,6 +91,8 @@ nonisolated enum EagleHomeToolRoute: String, CaseIterable, Identifiable {
             return "island isla gallery galería live static saves themes temas shadow sombra"
         case .dockGallery:
             return "dock gallery galería art arte photo foto theme tema apps"
+        case .battery:
+            return "battery batería bateria"
         case .advancedSettings: return "advanced avanzado settings ajustes expert experto kernelcache laboratory laboratorio lab remotecall"
         case .auraStudio: return "aura neon neón island isla dock glow"
         }
@@ -101,7 +111,7 @@ nonisolated enum EagleHomeToolRoute: String, CaseIterable, Identifiable {
             case .advancedSettings:
                 guard includesAdvancedSettings else { return false }
             case .auraStudio, .wallpapers, .homeLabelColor, .cards,
-                 .passcode, .dock, .islandGallery, .dockGallery, .hideSurfaces:
+                 .passcode, .dock, .islandGallery, .dockGallery, .battery, .hideSurfaces:
                 break
             }
             let searchableText = "\(route.title) \(route.subtitle) \(route.keywords)"

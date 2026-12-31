@@ -32,7 +32,7 @@ enum EagleVisualTheme {
 }
 
 /// Eagle's switches: a capsule split by the cut of the Eagle mark, like the icons. Turning it on slides the
-/// cut across and fills the other side: white in dark appearance, black in light.
+/// cut across and uses the system's green. Off keeps the neutral appearance.
 /// Applied once at the root, so every switch in the app gets it. Appearance only.
 struct EagleSwitchToggleStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -133,9 +133,10 @@ private struct EagleSwitchFace: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         // Held down, the cut starts to move towards the other side.
         let cut: CGFloat = isOn ? (configuration.isPressed ? 22 : 19) : (configuration.isPressed ? 30 : 33)
+        let fill = isOn ? Color(uiColor: .systemGreen) : Color.primary
         ZStack {
-            EagleSwitchPlate(cut: cut, leading: true).fill(Color.primary.opacity(isOn ? 0.22 : 0.45))
-            EagleSwitchPlate(cut: cut, leading: false).fill(Color.primary.opacity(isOn ? 1 : 0.13))
+            EagleSwitchPlate(cut: cut, leading: true).fill(fill.opacity(isOn ? 0.22 : 0.45))
+            EagleSwitchPlate(cut: cut, leading: false).fill(fill.opacity(isOn ? 1 : 0.13))
         }
         .frame(width: 52, height: 31)
         .clipShape(Capsule(style: .continuous))

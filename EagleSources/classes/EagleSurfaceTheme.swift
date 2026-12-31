@@ -1,9 +1,8 @@
 import Foundation
 
-/// What Eagle has on the Island or on the Dock right now, for Eagle System to show. It only reads what the
-/// galleries and Aura Studio saved, with their own rule: it counts while the Home Screen they changed is
-/// still the one running (`isCurrent` answers for the process they noted down).
-nonisolated enum EagleSurfaceTheme: Equatable {
+/// Reads the receipts saved by Gallery and Aura. Renderer admission belongs to
+/// Apply; it must not hide a successful receipt from a newer prepared engine.
+nonisolated enum EagleSurfaceTheme: Equatable, Sendable {
     /// A theme of Island Gallery's or Dock Gallery's online collection.
     case gallery(id: String)
     /// An Island style that comes inside Eagle, by its native mode.
@@ -13,6 +12,30 @@ nonisolated enum EagleSurfaceTheme: Equatable {
     case aura(EagleAuraStudioMode, red: Int, green: Int, blue: Int)
     /// Eagle changed it, but what it holds has no name here.
     case other
+
+    struct Readings: Equatable, Sendable {
+        let island: EagleSurfaceTheme?
+        let dock: EagleSurfaceTheme?
+        let namePages: Int
+        let iconPages: Int
+        let processVerified: Bool
+    }
+
+    /// A failed or busy process lookup cannot establish that an effect ended.
+    /// Keep its saved identity for display, explicitly marked as unverified.
+    /// A different, positively identified process does expire a live receipt.
+    static func read(defaults: UserDefaults = .standard, currentPID: Int32) -> Readings {
+        func matches(_ stored: Int) -> Bool {
+            stored > 0 && (currentPID <= 0 || stored == Int(currentPID))
+        }
+        return Readings(
+            island: onIsland(defaults: defaults, isCurrent: matches),
+            dock: onDock(defaults: defaults, isCurrent: matches),
+            namePages: homePages("homeLabelColor", defaults: defaults, isRunning: matches),
+            iconPages: homePages("homeIconNeon", defaults: defaults, isRunning: matches),
+            processVerified: currentPID > 0
+        )
+    }
 
     /// Everything that is read here, to know when it has changed.
     static func saved(defaults: UserDefaults = .standard) -> [String] {

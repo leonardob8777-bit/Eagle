@@ -66,7 +66,10 @@ ordered(
     "\"dockView\"",
     "bool dockMatches",
     "bool boundsRead",
-    "return ready ? dock : 0;",
+    "if (ready) return dock;",
+    "if (proc.healthy && !proc.lastCallTimedOut) {",
+    "eagle_aura_dock_view_ios27_fallback(proc, dockClass)",
+    "return 0;",
 )
 assert '"dockListView"' not in dock_host
 

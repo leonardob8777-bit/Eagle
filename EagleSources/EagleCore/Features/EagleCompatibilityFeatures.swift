@@ -9,6 +9,11 @@ nonisolated struct EagleCompatibilityFeatures {
         case experimental
         case experimentalPaused
         case nativeIntegrationPending
+        case checkingCompatibility
+        case compatibilityUnverified
+        case islandHardwareUnverified
+        case safetyLocked
+        case readOnlyFiles
     }
 
     let prepareAllowed: Bool
@@ -23,6 +28,12 @@ nonisolated struct EagleCompatibilityFeatures {
     let canAttemptWallpaperInstallation: Bool
     var terminusIntegrationPending = false
     var islandHardwareAbsent = false
+    /// Presentation receipts from the currently selected/prepared transport.
+    /// These are display overrides, never authorization for native effects.
+    var dockPresentation: Status? = nil
+    var islandPresentation: Status? = nil
+    var auraPresentation: Status? = nil
+    var walletDiscoveryReady = false
 
     var wallpaperInstallation: Status {
         if experimentalWallpapers {
@@ -32,6 +43,7 @@ nonisolated struct EagleCompatibilityFeatures {
     }
 
     var dockEffects: Status {
+        if let dockPresentation { return dockPresentation }
         guard dockEffectsSupportedOS else {
             return terminusIntegrationPending ? .nativeIntegrationPending : .unsupportedOS
         }
@@ -40,6 +52,7 @@ nonisolated struct EagleCompatibilityFeatures {
 
     var islandEffects: Status {
         if islandHardwareAbsent { return .islandUnavailable }
+        if let islandPresentation { return islandPresentation }
         guard islandEffectsSupportedOS else {
             return terminusIntegrationPending ? .nativeIntegrationPending : .unsupportedOS
         }
@@ -48,6 +61,7 @@ nonisolated struct EagleCompatibilityFeatures {
     }
 
     var auraStudio: Status {
+        if let auraPresentation { return auraPresentation }
         guard dockEffectsSupportedOS ||
                 (islandEffectsSupportedOS && canApplyIslandOnDevice) else {
             return terminusIntegrationPending ? .nativeIntegrationPending : .unsupportedOS
@@ -60,7 +74,8 @@ nonisolated struct EagleCompatibilityFeatures {
     }
 
     var walletArtwork: Status {
-        prepareStatus(ready: walletMutationReady)
+        if walletDiscoveryReady && !walletMutationReady { return .readOnlyFiles }
+        return prepareStatus(ready: walletMutationReady)
     }
 
     private func prepareStatus(ready: Bool) -> Status {

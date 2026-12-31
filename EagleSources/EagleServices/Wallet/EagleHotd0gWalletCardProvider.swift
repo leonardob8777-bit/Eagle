@@ -101,6 +101,67 @@ nonisolated enum EagleHotd0gWalletCardProvider {
         let session = EagleHotd0gWalletCardSession()
         let transport = EagleHotd0gTransport.shared
         let lease = session.lease
+        let files = fileAccess(transport: transport, lease: lease)
+        let access = EagleWalletCardAccess(
+            objectWillChange: session.objectWillChange,
+            files: files,
+            discoveryReadiness: { session.isReady },
+            mutationReadiness: { session.canMutate },
+            restartInterface: { EagleAccessManager.shared.respring() },
+            providerIdentifier: "hotd0g-card",
+            backupLocation: { target in backupPath(for: target) },
+            refreshAccessProbe: { session.refresh() },
+            canRefreshProbe: {
+                !EagleWalletCardOperationGate.shared.isBusy &&
+                    !EaglePasscodeOperationGate.shared.isBusy
+            },
+            canOverwriteArtwork: { path in
+                guard let generation = lease.expectedGeneration(for: transport),
+                      let limit = walletLimit(path, writing: true),
+                      limit == maximumArtworkBytes else { return false }
+                return (try? transport.canOverwriteExisting(
+                    path: path, maxBytes: limit, expectedGeneration: generation
+                )) == true && lease.admits(transport)
+            },
+            scanCards: {
+                guard let generation = lease.expectedGeneration(for: transport) else {
+                    return EagleWalletCardScanResult(cards: [], status: .unreadable)
+                }
+                let result = scan(transport: transport, generation: generation)
+                return transport.generation == generation ? result :
+                    EagleWalletCardScanResult(cards: [], status: .unreadable)
+            },
+            makeFileSession: {
+                let generation = lease.expectedGeneration(for: transport)
+                let pinned = EagleHotd0gWalletCardLease()
+                pinned.set(generation)
+                return EagleWalletCardFileSession(
+                    files: fileAccess(transport: transport, lease: pinned),
+                    isCurrent: { pinned.admits(transport) },
+                    backupLocation: { target in
+                        guard let generation, pinned.admits(transport) else {
+                            return "/invalid-eagle-card-context/expired.backup"
+                        }
+                        return backupPath(for: target, transport: transport, generation: generation)
+                    },
+                    canOverwriteArtwork: { path in
+                        guard let generation = pinned.expectedGeneration(for: transport),
+                              let limit = walletLimit(path, writing: true),
+                              limit == maximumArtworkBytes else { return false }
+                        return (try? transport.canOverwriteExisting(
+                            path: path, maxBytes: limit, expectedGeneration: generation
+                        )) == true && pinned.admits(transport)
+                    }
+                )
+            }
+        )
+        session.access = access
+        return access
+    }
+
+    private nonisolated static func fileAccess(
+        transport: EagleHotd0gTransport, lease: EagleHotd0gWalletCardLease
+    ) -> EagleWalletCardFileAccess {
         var files = EagleWalletCardFileAccess(
             vfsReady: { lease.admits(transport) },
             vfsRead: { path, maximumSize in
@@ -163,45 +224,26 @@ nonisolated enum EagleHotd0gWalletCardProvider {
                 return false
             }
         }
-        let access = EagleWalletCardAccess(
-            objectWillChange: session.objectWillChange,
-            files: files,
-            discoveryReadiness: { session.isReady },
-            mutationReadiness: { session.canMutate },
-            restartInterface: { EagleAccessManager.shared.respring() },
-            providerIdentifier: "hotd0g-card",
-            backupLocation: { target in backupPath(for: target) },
-            refreshAccessProbe: { session.refresh() },
-            canRefreshProbe: {
-                !EagleWalletCardOperationGate.shared.isBusy &&
-                    !EaglePasscodeOperationGate.shared.isBusy
-            },
-            canOverwriteArtwork: { path in
-                guard let generation = lease.expectedGeneration(for: transport),
-                      let limit = walletLimit(path, writing: true),
-                      limit == maximumArtworkBytes else { return false }
-                return (try? transport.canOverwriteExisting(
-                    path: path, maxBytes: limit, expectedGeneration: generation
-                )) == true && lease.admits(transport)
-            },
-            scanCards: {
-                guard let generation = lease.expectedGeneration(for: transport) else {
-                    return EagleWalletCardScanResult(cards: [], status: .unreadable)
-                }
-                let result = scan(transport: transport, generation: generation)
-                return transport.generation == generation ? result :
-                    EagleWalletCardScanResult(cards: [], status: .unreadable)
-            }
-        )
-        session.access = access
-        return access
+        return files
     }
 
-    /// Route selection happens once before views capture `live`. Card may use
-    /// Eagle's legacy file path only when the selected provider has a full
-    /// Prepare engine; a kernel-only profile does not grant file access.
+    /// Keep both fixed providers behind one observable surface. Compatibility
+    /// metadata can become available after a scene first captures `live`.
     @MainActor
     static func selectLive() -> EagleWalletCardAccess {
+        let manager = EagleAccessManager.shared
+        let prepared = EagleWalletCardAccess.legacy(manager: manager)
+        let alternative = make()
+        return .routing(prepared: prepared, alternative: alternative, prefersPrepared: {
+            // A verified alternative remains usable until Prepare is ready;
+            // merely warming metadata must not revoke its working access.
+            guard !alternative.canDiscover || manager.sbxready else { return false }
+            return hasPreparedRoute()
+        }, observe: [manager.objectWillChange])
+    }
+
+    @MainActor
+    private static func hasPreparedRoute() -> Bool {
         let context = EagleAccessContext(
             version: ProcessInfo.processInfo.operatingSystemVersion,
             machine: devicemachine(),
@@ -210,9 +252,9 @@ nonisolated enum EagleHotd0gWalletCardProvider {
         guard let route = EagleAccessComposition.select(for: context),
               route.scope == .fullPrepare,
               EaglePrepareEngineRegistry.make(for: route) != nil else {
-            return make()
+            return false
         }
-        return .legacy(manager: EagleAccessManager.shared)
+        return true
     }
 
     nonisolated static func probe(
@@ -317,6 +359,19 @@ nonisolated enum EagleHotd0gWalletCardProvider {
         )
     }
 
+    nonisolated static func worker(
+        context: EagleWalletCardOperationContext, card: EagleWalletCard
+    ) -> EagleHotd0gWalletCardWorker {
+        let document = card.dirpath + "/pass.json"
+        return EagleHotd0gWalletCardWorker(
+            files: context.files,
+            artworkPath: card.imgpath,
+            artworkBackup: context.backupPath(for: card.imgpath),
+            documentPath: document,
+            documentBackup: context.backupPath(for: document)
+        )
+    }
+
     /// The badge may check presence without choosing an original or reading
     /// every legacy backup. Apply/Restore performs the full provenance check.
     nonisolated static func hasPossibleBackup(
@@ -332,25 +387,34 @@ nonisolated enum EagleHotd0gWalletCardProvider {
     }
 
     nonisolated static func backupPath(for target: String) -> String {
+        let transport = EagleHotd0gTransport.shared
+        return backupPath(for: target, transport: transport, generation: transport.generation)
+    }
+
+    private nonisolated static func backupPath(
+        for target: String, transport: EagleHotd0gTransport, generation: UInt64
+    ) -> String {
         let canonical = EagleHotd0gCardBackupLocator.canonicalTarget(target)
         guard let limit = walletLimit(canonical, writing: true) else {
             return "/invalid-eagle-card-backup-selection/invalid-target"
         }
         return EagleHotd0gCardBackupLocator.resolve(
             target: canonical, root: privateBackupRoot(),
-            readLegacy: { legacy in legacyBackupStatus(legacy, target: canonical, limit: limit) }
+            readLegacy: { legacy in legacyBackupStatus(
+                legacy, target: canonical, limit: limit,
+                transport: transport, generation: generation
+            ) }
         )
     }
 
     private nonisolated static func legacyBackupStatus(
-        _ legacy: String, target: String, limit: Int
+        _ legacy: String, target: String, limit: Int,
+        transport: EagleHotd0gTransport, generation: UInt64
     ) -> EagleHotd0gCardBackupLocator.LegacyStatus {
         var info = stat()
         let localFound = Darwin.lstat(legacy, &info) == 0
         let localError = errno
-        let transport = EagleHotd0gTransport.shared
-        guard transport.hasCarrier else { return .uncertain }
-        let generation = transport.generation
+        guard transport.hasCarrier, transport.generation == generation else { return .uncertain }
         do {
             let size = try transport.fileSize(
                 path: legacy, expectedGeneration: generation

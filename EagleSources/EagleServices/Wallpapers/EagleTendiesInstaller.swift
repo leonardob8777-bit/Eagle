@@ -22,7 +22,14 @@ nonisolated enum TendiesInstaller {
                 let method = UserDefaults.standard.string(forKey: "eagle.posterBoard.installationMethod") ?? "unknown"
                 let diagnosis = engine.diagnose(installationMethod: method)
                 log("(posterboard diagnosis) \(diagnosis.report)")
-                let access = try engine.verifyAccess()
+                let providers = Set(descriptors.map(\.extensionIdentifier)).sorted()
+                log("(posterboard access) engine=\(engine.identifier) phase=verify.begin providers=\(providers.joined(separator: ","))")
+                let access: EaglePosterBoardAccessResult
+                do { access = try engine.verifyAccess() }
+                catch {
+                    log("(posterboard access) engine=\(engine.identifier) phase=verify.end verified=NO error=\(error.localizedDescription)")
+                    throw error
+                }
                 guard access.canWrite else { throw AnimatedWallpaperError.posterBoardUnavailable }
                 // A saved-UUID route can move an item into PosterBoard but cannot
                 // read or remove it. Do not start a batch that could be left half installed.

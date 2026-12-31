@@ -17,13 +17,13 @@ gate = declaration(island, "@MainActor\nstruct EagleGalleryOperationGate")
 for name, source in [("Island", island), ("Dock", dock)]:
     custom = source[source.index("    func applyCustom("):source.index("    func restore()")]
     run = source[source.index("    private func run("):]
-    snapshot = custom.index("let preparedGeneration = operationGate.generation")
+    snapshot = custom.index("guard let preparedGeneration = operationGate.beginPreparation()")
     prepared = custom.index("EagleCustomMediaFrameRenderer.prepare(")
     stale_guard = custom.index("operationGate.isCurrent(preparedGeneration)")
     run_call = custom.index("return await run(")
     assert snapshot < prepared < stale_guard < run_call, f"{name}: stale preparation may apply"
     assert "!Task.isCancelled" in custom[prepared:stale_guard], f"{name}: canceled preparation may apply"
-    assert run.index("guard operationGate.begin()") < run.index("await "), f"{name}: native work began before gate"
+    assert run.index("guard operationGate.begin(preparedGeneration: preparedGeneration)") < run.index("await "), f"{name}: native work began before gate"
     assert "defer { operationGate.end() }" in run, f"{name}: gate is not released"
     call = custom[run_call:custom.index("} catch {", run_call)].lower()
     assert "intensity: 0" in call and "intensity: 0." not in call, f"{name}: the user's own media gets a shadow"

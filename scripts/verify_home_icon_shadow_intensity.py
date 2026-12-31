@@ -3,6 +3,7 @@
 from pathlib import Path
 import subprocess
 import tempfile
+from hashlib import sha256
 
 from verify_eagle_dock_apply_flow import declaration
 
@@ -69,7 +70,18 @@ def verify_wiring():
             style, intensity, shadowPercent, shadowOpacityBuffer);''', '''        const char *shadowOpacity = outline
             ? (intensity == 1 ? "0.54" : (intensity == 2 ? "0.76" : "0.94"))
             : (intensity == 1 ? "0.48" : (intensity == 2 ? "0.72" : "0.92"));''')
-    assert new == old, 'Icon transaction changed beyond its ordinary shadow argument'
+    # Approved150: only Outline shape metrics/continuous-curve configuration
+    # changed. Keep the rest of the native transaction compared exactly, and
+    # pin this complete drawing block; C/Swift geometry and raster parity are
+    # exercised separately with the real shared header.
+    graphic_start = '        // Style 1 is the already field-verified diffuse glow'
+    graphic_end = '        if (!dictionariesReady) return -6;'
+    first, last = new.index(graphic_start), new.index(graphic_end)
+    graphic = new[first:last]
+    assert sha256(graphic.encode()).hexdigest() == "c6f78eb56533824466665f6983d01c93d4dc7cb0522f21204d581717d3309526", 'Unreviewed icon drawing change'
+    old_first, old_last = old.index(graphic_start), old.index(graphic_end)
+    new = new[:first] + old[old_first:old_last] + new[last:]
+    assert new == old, 'Icon transaction changed beyond reviewed shadow/outline drawing'
     assert 'eagle_remote_decimal(proc, shadowOpacity), "shadowOpacity"' in new
     print('PASS: one local slider per editor, native arguments captured before Apply, active values written only on success; original icon transaction retained')
 

@@ -9,16 +9,10 @@ enum EagleHiddenIsland {
     /// Takes note of the setting as it is now. Where it cannot be read, what was known stays.
     static func remember() {
         let manager = EagleAccessManager.shared, path = fileloc.springboard.rawValue
-        guard FileManager.default.fileExists(atPath: path) else {
-            // Missing, it has its original value; not prepared, it could be there and not be seen.
-            if manager.sbxready { save(false) }
-            return
-        }
-        let stored = manager.getplistvalue(path: path, key: "SBSuppressDynamicIslandCompletely")
-        if stored.ok, let value = stored.value as? Bool {
+        guard manager.sbxready else { return }
+        let stored = EagleMobileGestaltAccess.legacy(manager: manager).readIslandSuppression(path: path)
+        if stored.ok, let value = stored.value {
             save(value)
-        } else if stored.message.hasPrefix("key ") {
-            save(false)
         }
     }
 

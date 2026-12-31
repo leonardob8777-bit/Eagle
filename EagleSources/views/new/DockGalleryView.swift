@@ -74,6 +74,8 @@ struct DockGalleryView: View {
     @State private var opened = false
     @State private var showAccessSetup = false
     @State private var showCustomMedia = false
+    /// Until the sheet has gone altogether: starting everything again while it goes down would hold it up.
+    @State private var underSheet = false
 
     private var selectedRemoteID: String {
         get { session.selectedRemoteID }
@@ -108,7 +110,7 @@ struct DockGalleryView: View {
     var body: some View {
         // Asked for once here: every tile would sort the whole collection again.
         let visible = opened ? visibleRemoteThemes : []
-        let chosen = opened ? selectedRemoteTheme : nil
+        let chosen = EagleDockGallerySelection.selected(in: visible, selectedID: selectedRemoteID)
         let active = remoteGallery.themes.first(where: activeCheck)
         let hotID = likes.hottest(.dock, among: visible.map(\.id))
         let colors = Set(visible.map(\.family))
@@ -144,9 +146,9 @@ struct DockGalleryView: View {
         }
         // The selected theme's Apply stays fixed at the bottom, in reach of the thumb.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if opened, let theme = selectedRemoteTheme, !typing {
+            if let chosen, !typing {
                 EagleApplyBar {
-                    remoteActionButton(theme)
+                    remoteActionButton(chosen, active: chosen.id == active?.id)
                 }
                 .environment(\.eagleActionBarFade, 74)
             }
@@ -171,10 +173,11 @@ struct DockGalleryView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $showCustomMedia) {
+        .onChange(of: showCustomMedia || showAccessSetup) { if $0 { underSheet = true } }
+        .sheet(isPresented: $showCustomMedia, onDismiss: { underSheet = false }) {
             NavigationStack { EagleCustomMediaView(surface: .dock) }
         }
-        .sheet(isPresented: $showAccessSetup) {
+        .sheet(isPresented: $showAccessSetup, onDismiss: { underSheet = false }) {
             NavigationStack {
                 ScrollView {
                     EagleAccessView(compact: true) {
@@ -243,7 +246,7 @@ struct DockGalleryView: View {
             synchronizeRemoteSelection()
         }
         .modifier(DockGalleryOpening(
-            hasThemes: !remoteGallery.themes.isEmpty, canOpen: canOpen, visitStarted: visitStarted,
+            hasThemes: !remoteGallery.themes.isEmpty, canOpen: canOpen,
             opened: $opened, session: $session, open: openOnMostLiked
         ))
     }
@@ -450,7 +453,7 @@ struct DockGalleryView: View {
     }
 
     /// Nothing moves behind a sheet.
-    private var covered: Bool { showCustomMedia || showAccessSetup }
+    private var covered: Bool { showCustomMedia || showAccessSetup || underSheet }
 
     private func stage(_ theme: RemoteDockGalleryTheme, active: Bool) -> some View {
         EagleGalleryStage(
@@ -461,13 +464,7 @@ struct DockGalleryView: View {
         ) {
             dockPreview(theme)
                 .contentShape(Rectangle())
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 24)
-                        .onEnded { value in
-                            guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                            animatedStepRemote(value.translation.width < 0 ? 1 : -1)
-                        }
-                )
+                .modifier(EagleStageSwipe(step: animatedStepRemote))
                 .accessibilityElement(children: failedID == theme.id ? .contain : .ignore)
                 .accessibilityLabel(theme.localizedTitle)
                 .accessibilityAdjustableAction { animatedStepRemote($0 == .increment ? 1 : -1) }
@@ -563,9 +560,7 @@ struct DockGalleryView: View {
         }
     }
 
-    private func remoteActionButton(_ theme: RemoteDockGalleryTheme) -> some View {
-        let active = hasVerifiedDock && activeRemoteID == theme.id &&
-            (activeDockModeRaw == 35 || Self.remoteID(forLegacyMode: activeDockModeRaw) == theme.id)
+    private func remoteActionButton(_ theme: RemoteDockGalleryTheme, active: Bool) -> some View {
         let downloading = remoteGallery.downloadingID == theme.id
         return HStack(spacing: 10) {
             Button {

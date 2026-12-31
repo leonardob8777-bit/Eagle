@@ -22,6 +22,7 @@ struct EagleHomeView: View {
     @State private var pendingDowngrade: EagleReleaseChannel?
     @State private var showingSettings = false
     @State private var showingLaboratory = false
+    private static var catalogsRead = false
 
     var body: some View {
         let query = EagleHomeToolRoute.normalizedQuery(toolSearchQuery)
@@ -50,7 +51,8 @@ struct EagleHomeView: View {
                                     subtitle: EagleLocalization.text(
                                         en: "Dynamic Island neon, rainbow, and glow.",
                                         es: "Neón, arcoíris y brillo para Dynamic Island."
-                                    )
+                                    ),
+                                    covered: showingSettings || showingLaboratory
                                 )
                             }
                             .buttonStyle(EaglePressableStyle())
@@ -58,7 +60,7 @@ struct EagleHomeView: View {
 
                             VStack(alignment: .leading, spacing: 10) {
                                 VStack(spacing: 0) {
-                                    NavigationLink(destination: islandGalleryDestination.onAppear { releaseNews.markSeen(.islandGallery) }) {
+                                    NavigationLink(destination: islandGalleryDestination.onceItIsIn { releaseNews.markSeen(.islandGallery) }) {
                                         EagleHomeToolRow(
                                             title: EagleLocalization.text(en: "Island Gallery", es: "Galería Island"),
                                             subtitle: EagleLocalization.text(
@@ -73,7 +75,7 @@ struct EagleHomeView: View {
 
                                     Divider().padding(.leading, 65)
 
-                                    NavigationLink(destination: dockGalleryDestination.onAppear { releaseNews.markSeen(.dockGallery) }) {
+                                    NavigationLink(destination: dockGalleryDestination.onceItIsIn { releaseNews.markSeen(.dockGallery) }) {
                                         EagleHomeToolRow(
                                             title: EagleLocalization.text(en: "Dock Gallery", es: "Galería Dock"),
                                             subtitle: EagleLocalization.text(
@@ -85,6 +87,10 @@ struct EagleHomeView: View {
                                             badge: newBadge(.dockGallery)
                                         )
                                     }
+
+                                    Divider().padding(.leading, 65)
+
+                                    lockedToolRow(for: .battery)
 
                                     Divider().padding(.leading, 65)
 
@@ -100,7 +106,7 @@ struct EagleHomeView: View {
 
                                     Divider().padding(.leading, 65)
 
-                                    NavigationLink(destination: AnimatedWallpapersView().onAppear { releaseNews.markSeen(.wallpapers) }) {
+                                    NavigationLink(destination: AnimatedWallpapersView().onceItIsIn { releaseNews.markSeen(.wallpapers) }) {
                                     EagleHomeToolRow(
                                         title: EagleLocalization.text(en: "Wallpapers", es: "Fondos"),
                                         subtitle: EagleLocalization.text(en: "Explore or create", es: "Explora o crea"),
@@ -112,7 +118,7 @@ struct EagleHomeView: View {
 
                                     Divider().padding(.leading, 65)
 
-                                    NavigationLink(destination: PasscodeView(access: passcodeAccess).onAppear { releaseNews.markSeen(.passcode) }) {
+                                    NavigationLink(destination: PasscodeView(access: passcodeAccess).onceItIsIn { releaseNews.markSeen(.passcode) }) {
                                         EagleHomeToolRow(
                                             title: EagleLocalization.text(en: "Passcode", es: "Código"),
                                             subtitle: EagleLocalization.text(en: "Unlock key styles", es: "Números de desbloqueo"),
@@ -124,7 +130,7 @@ struct EagleHomeView: View {
 
                                     Divider().padding(.leading, 65)
 
-                                    NavigationLink(destination: CardView().onAppear { releaseNews.markSeen(.cards) }) {
+                                    NavigationLink(destination: CardView().onceItIsIn { releaseNews.markSeen(.cards) }) {
                                         EagleHomeToolRow(
                                             title: EagleLocalization.text(en: "Cards", es: "Tarjetas"),
                                             subtitle: EagleLocalization.text(en: "Wallet design", es: "Diseño de Wallet"),
@@ -136,7 +142,7 @@ struct EagleHomeView: View {
 
                                     Divider().padding(.leading, 65)
 
-                                    NavigationLink(destination: DockCustomizerView().onAppear { releaseNews.markSeen(.dock) }) {
+                                    NavigationLink(destination: DockCustomizerView().onceItIsIn { releaseNews.markSeen(.dock) }) {
                                         EagleHomeToolRow(
                                             title: "Dock",
                                             subtitle: EagleLocalization.text(en: "4–6 icons · experimental 7–50", es: "4–6 iconos · 7–50 en pruebas"),
@@ -148,7 +154,7 @@ struct EagleHomeView: View {
 
                                     Divider().padding(.leading, 65)
 
-                                    NavigationLink(destination: homeLabelColorDestination.onAppear { releaseNews.markSeen(.homeLabelColor) }) {
+                                    NavigationLink(destination: homeLabelColorDestination.onceItIsIn { releaseNews.markSeen(.homeLabelColor) }) {
                                         EagleHomeToolRow(
                                             title: EagleLocalization.text(en: "App Name Color", es: "Color de nombres"),
                                             subtitle: EagleLocalization.text(
@@ -195,6 +201,9 @@ struct EagleHomeView: View {
             // The two catalogs are read once at launch, so NEW shows here before the galleries open.
             .task {
                 EagleGalleryWarmUp.start()
+                // Coming back to Home runs this again, while the screen that is left slides away.
+                guard !Self.catalogsRead else { return }
+                Self.catalogsRead = true
                 // Leaving Home does not cut them off.
                 Task {
                     await EagleWallpaperGalleryStore.shared.load()
@@ -384,12 +393,14 @@ struct EagleHomeView: View {
 
     @ViewBuilder
     private func searchResult(for route: EagleHomeToolRoute) -> some View {
-        if route == .advancedSettings {
+        if route.isPermanentlyLocked {
+            lockedToolRow(for: route)
+        } else if route == .advancedSettings {
             Button { showingSettings = true } label: { toolSearchRow(for: route) }
         } else {
             NavigationLink {
                 toolDestination(for: route)
-                    .onAppear { releaseNews.markSeen(route) }
+                    .onceItIsIn { releaseNews.markSeen(route) }
             } label: {
                 toolSearchRow(for: route)
             }
@@ -398,6 +409,19 @@ struct EagleHomeView: View {
                 es: "Abre \(route.title)"
             ))
         }
+    }
+
+    private func lockedToolRow(for route: EagleHomeToolRoute) -> some View {
+        EagleHomeToolRow(
+            title: route.title,
+            subtitle: route.subtitle,
+            icon: .lock,
+            accent: .secondary,
+            badge: EagleLocalization.text(en: "Locked", es: "Bloqueado"),
+            badgeIsMuted: true,
+            showsDisclosureIndicator: false
+        )
+        .opacity(0.62)
     }
 
     private func toolSearchRow(for route: EagleHomeToolRoute) -> some View {
@@ -425,7 +449,7 @@ struct EagleHomeView: View {
         case .homeLabelColor: return !hasSeenHomeLabelColorBeta10
         case .wallpapers: return newItems.hasNew(.wallpaper)
         case .passcode: return newItems.hasNew(.passcode)
-        case .auraStudio, .eagleSystem, .cards, .dock, .advancedSettings: return false
+        case .auraStudio, .eagleSystem, .cards, .dock, .battery, .advancedSettings: return false
         }
     }
 
@@ -448,6 +472,8 @@ struct EagleHomeView: View {
             islandGalleryDestination
         case .dockGallery:
             dockGalleryDestination
+        case .battery:
+            EmptyView()
         case .hideSurfaces:
             hideSurfacesDestination
         case .advancedSettings:
@@ -463,30 +489,32 @@ struct EagleHomeView: View {
 
     private var hideSurfacesDestination: some View {
         HideDockIslandView()
-            .onAppear { hasSeenHideSurfaces = true }
+            .onceItIsIn { if !hasSeenHideSurfaces { hasSeenHideSurfaces = true } }
     }
 
     private var homeLabelColorDestination: some View {
         HomeLabelColorView()
-            .onAppear {
-                hasSeenHomeLabelColorBeta10 = true
-            }
+            .onceItIsIn { if !hasSeenHomeLabelColorBeta10 { hasSeenHomeLabelColorBeta10 = true } }
     }
 
     private var islandGalleryDestination: some View {
         IslandGalleryView()
-            .onAppear {
-                hasSeenIslandGallery = true
-            }
+            .onceItIsIn { if !hasSeenIslandGallery { hasSeenIslandGallery = true } }
     }
 
     private var dockGalleryDestination: some View {
         DockGalleryView()
-            .onAppear {
-                hasSeenDockGallery = true
-            }
+            .onceItIsIn { if !hasSeenDockGallery { hasSeenDockGallery = true } }
     }
 
+}
+
+private extension View {
+    /// What Home has to change because this screen was opened waits until it has come in: Home is still on
+    /// screen until then, and drawing it again would hold up the movement.
+    func onceItIsIn(_ change: @escaping () -> Void) -> some View {
+        onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: change) }
+    }
 }
 
 private extension EagleHomeToolRoute {
@@ -501,6 +529,7 @@ private extension EagleHomeToolRoute {
         case .dock: return .dock
         case .islandGallery, .auraStudio: return .islandGallery
         case .dockGallery: return .dockGallery
+        case .battery: return .lock
         case .advancedSettings: return .laboratory
         }
     }
@@ -516,6 +545,7 @@ private extension EagleHomeToolRoute {
         case .dock: return Color(red: 0.12, green: 0.46, blue: 0.86)
         case .islandGallery: return Color(red: 0.69, green: 0.32, blue: 0.87)
         case .dockGallery: return Color(red: 1.00, green: 0.18, blue: 0.62)
+        case .battery: return .secondary
         case .advancedSettings: return .orange
         case .auraStudio: return Color(red: 0.10, green: 0.78, blue: 1.00)
         }

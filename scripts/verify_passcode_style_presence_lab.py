@@ -183,6 +183,8 @@ with tempfile.TemporaryDirectory(prefix="eagle-passcode-style-presence-") as dir
 import Darwin
 import Foundation
 import CryptoKit
+final class ImageDiagnosticTestLogger { func log(_ message: String) {} }
+let globallogger = ImageDiagnosticTestLogger()
 let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 protocol ObservableObject {}
 enum EagleLocalization { static func text(en: String, es: String) -> String { en } }
@@ -417,6 +419,7 @@ if !CommandLine.arguments.contains("--guard-only") {
         ["xcrun", "swiftc", "-swift-version", "5", *[
             str(ROOT / app_source_path(path)) for path in [
                 "EagleCore/Styles/EagleStyleRecoverySnapshot.swift",
+                "EagleServices/Passcode/EaglePasscodeImageDiagnostics.swift",
                 "EagleCore/Passcode/EaglePasscodeDigitFilename.swift",
                 "EagleCore/Passcode/EaglePasscodeBackupLocations.swift",
                 "EagleCore/Networking/EagleBoundedDownloadedData.swift",

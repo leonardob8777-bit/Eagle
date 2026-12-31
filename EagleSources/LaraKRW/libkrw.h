@@ -67,6 +67,8 @@ int kread_buf(uint64_t addr, void *buf, size_t len);
 
 // Write API (64-bit store via x20 model; smaller widths via RMW)
 int kwrite64(uint64_t addr, uint64_t val);
+int kwrite64_exact(uint64_t addr, uint64_t val);
+int kwrite32_exact(uint64_t addr, uint32_t val);
 int kwrite32(uint64_t addr, uint32_t val);
 int kwrite16(uint64_t addr, uint16_t val);
 int kwrite8(uint64_t addr, uint8_t val);
@@ -75,6 +77,11 @@ int kwrite_buf(uint64_t addr, const void *buf, size_t len);
 // Self-test (prints to stdout; returns 0 on success)
 int krw_selftest(void);
 int krw_stable_carrier_active(void);
+int krw_hw_mte_enabled(void);
+int krw_mte_carrier_only(void);
+int krw_mte_degraded_mode(void);
+void krw_suspend_carrier(void);
+int krw_resume_carrier(void);
 
 #ifdef __cplusplus
 }

@@ -127,6 +127,16 @@ import Foundation
 nonisolated enum EaglePasscodeTelephonyCache {
     static func resolve(record: (String) -> Void) -> String? { nil }
 }
+final class TestLogger {
+    var timeline: [String] = []
+    func log(_ value: String) { timeline.append(value) }
+    func flushToDisk() { timeline.append("flush") }
+}
+let globallogger = TestLogger()
+final class EaglePasscodeOperationGate {
+    static let shared = EaglePasscodeOperationGate()
+    var isBusy = false
+}
 
 final class EagleAccessManager: ObservableObject {
     static let shared = EagleAccessManager()
@@ -135,6 +145,8 @@ final class EagleAccessManager: ObservableObject {
     var file = Data("first".utf8)
     var reads = 0
     var writes = 0
+    var restartMenus = 0
+    func respring() { restartMenus += 1; globallogger.timeline.append("menu") }
     func logmsg(_ value: String) { messages.append(value) }
     func vfssize(path: String) -> Int64 { Int64(file.count) }
     func vfsread(path: String, maxSize: Int) -> Data? {
@@ -150,6 +162,7 @@ final class EagleAccessManager: ObservableObject {
 
 final class EaglePasscodeThemeManager {
     static let shared = EaglePasscodeThemeManager()
+    var isApplying = false
     let fileAccess: EaglePasscodeFileAccess
     init(fileAccess: EaglePasscodeFileAccess = .live) {
         self.fileAccess = fileAccess
@@ -187,7 +200,29 @@ final class EaglePasscodeThemeManager {
         other.sbxready = true
         precondition(otherAccess.isReady && !access.isReady)
         precondition(other.messages.isEmpty && other.sbxready)
+        precondition(globallogger.timeline.isEmpty && manager.restartMenus == 0 && other.restartMenus == 0,
+                     "Construction, file actions and observation never present reload options")
+        precondition(access.canReloadVisualInterface && !access.requestVisualReload(operationID: "notready"))
+        manager.sbxready = true
+        EaglePasscodeOperationGate.shared.isBusy = true
+        precondition(!access.requestVisualReload(operationID: "busy"))
+        EaglePasscodeOperationGate.shared.isBusy = false
+        access.themeManager.isApplying = true
+        precondition(!access.requestVisualReload(operationID: "applying"))
+        access.themeManager.isApplying = false
+        precondition(globallogger.timeline.isEmpty, "Rejected reload requests have no side effects")
+        precondition(access.requestVisualReload(operationID: "confirmed"))
+        precondition(manager.restartMenus == 1 && other.restartMenus == 0,
+                     "Explicit reload options use the selected manager")
+        precondition(globallogger.timeline.count == 3 &&
+                     globallogger.timeline[0].contains("op=confirmed stage=reload.request action=present-respring-menu visibleEffect=unverified") &&
+                     globallogger.timeline[1] == "flush" && globallogger.timeline[2] == "menu",
+                     "Persist the explicit request before presenting the menu; visible effect remains unverified")
+        precondition(otherAccess.requestVisualReload(operationID: "other-confirmed") &&
+                     manager.restartMenus == 1 && other.restartMenus == 1,
+                     "An independently supplied manager keeps its own reload action")
         print("PASS: passcode gate, theme manager, files and diagnostics use the selected manager")
+        print("PASS: readiness/busy/applying guards, selected reload manager and log→flush→menu ordering; no automatic reload")
     }
 }
 '''

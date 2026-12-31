@@ -36,7 +36,7 @@ struct CardThemeGalleryView: View {
         // It opens on the most liked, and waits a moment for its order the first time of all.
         let themes = likes.isSettled(.card) ? themes : []
         let theme = themes.first { $0.id == browsing.chosenID } ?? themes.first
-        EagleWallpaperLayout(typing: typing, least: 236) {
+        EagleWallpaperLayout(typing: typing, fitted: EagleCardStage.height) {
             if let theme {
                 deck(of: themes, chosen: theme)
             } else {

@@ -9,7 +9,7 @@ from eagle_project_paths import app_source_path
 root = Path(__file__).resolve().parents[1]
 current = (root / app_source_path("views/tweaks/CardView.swift")).read_text()
 service = (root / app_source_path("EagleServices/Wallet/EagleWalletCardFileAccess.swift")).read_text()
-assert "private var fileAccess: EagleWalletCardFileAccess { access.files }" in current
+assert "activeMutationContext?.files ?? cardsContext?.files ?? access.files" in current
 assert "fileAccess.readCompletePreferLocal(" in current
 assert "fileAccess.writePreferLocal(" in current
 assert all(name + ".shared" not in service for name in ("laramgr", "EagleAccessManager"))

@@ -5,7 +5,6 @@ import UIKit
 struct DockGalleryOpening: ViewModifier {
     let hasThemes: Bool
     let canOpen: Bool
-    let visitStarted: Bool
     @Binding var opened: Bool
     @Binding var session: EagleDockGallerySession
     let open: () -> Void
@@ -25,7 +24,8 @@ struct DockGalleryOpening: ViewModifier {
             }
             .task { await EagleGalleryServices.refreshDock() }
             .onChange(of: canOpen) { can in
-                if can { open() } else if !visitStarted { opened = false }
+                // Behind another tab the visit ends, but what was open stays as it was.
+                if can { open() }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
                 if onScreen { left = opened ? session : nil }

@@ -28,8 +28,14 @@ nonisolated struct EagleWalletCardFileAccess {
     var writeExistingMatchingIdentity: ((_ path: String, _ data: Data,
                                          _ expected: FileIdentity,
                                          _ allowEmptyTarget: Bool) -> Bool)? = nil
+    /// A captured Wallet context can reserve its existing provider session for
+    /// each complete file action, including the local-first path.
+    var beginAccess: ((_ path: String, _ writing: Bool) -> Bool)? = nil
+    var endAccess: (() -> Void)? = nil
 
     func identity(path: String) -> FileIdentity? {
+        guard beginAccess?(path, false) ?? true else { return nil }
+        defer { endAccess?() }
         if let checkedIdentity { return checkedIdentity(path) }
         let fd = Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard fd >= 0 else { return nil }
@@ -45,11 +51,15 @@ nonisolated struct EagleWalletCardFileAccess {
     }
 
     func readVFS(path: String, maximumSize: Int) -> Data? {
+        guard beginAccess?(path, false) ?? true else { return nil }
+        defer { endAccess?() }
         guard vfsReady() else { return nil }
         return vfsRead(path, maximumSize)
     }
 
     func readPreferLocal(path: String, maximumSize: Int) -> Data? {
+        guard beginAccess?(path, false) ?? true else { return nil }
+        defer { endAccess?() }
         if let completeRead { return completeRead(path, maximumSize) }
         if let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) {
             return data.count > maximumSize ? data.prefix(maximumSize) : data
@@ -59,6 +69,8 @@ nonisolated struct EagleWalletCardFileAccess {
 
     /// Destructive edits and backups require a full file, never a preview prefix.
     func readCompletePreferLocal(path: String, maximumSize: Int) -> Data? {
+        guard beginAccess?(path, false) ?? true else { return nil }
+        defer { endAccess?() }
         guard maximumSize > 0 else { return nil }
         if let completeRead {
             guard let data = completeRead(path, maximumSize),
@@ -86,6 +98,8 @@ nonisolated struct EagleWalletCardFileAccess {
     }
 
     func writePreferLocal(path: String, data: Data) -> Bool {
+        guard beginAccess?(path, true) ?? true else { return false }
+        defer { endAccess?() }
         if let checkedWrite { return checkedWrite(path, data) }
         do {
             print("(card) writing to \(path)")

@@ -19,6 +19,7 @@ func check(
     sandboxReady: Bool = false,
     passcodeReady: Bool? = nil,
     walletMutationReady: Bool? = nil,
+    walletDiscoveryReady: Bool = false,
     canApplyIslandOnDevice: Bool = true,
     experimentalWallpapers: Bool = false,
     wallpaperExperimentPaused: Bool = false,
@@ -31,7 +32,7 @@ func check(
     passcode: Status? = nil,
     wallet: Status? = nil
 ) {
-    let features = EagleCompatibilityFeatures(
+    var features = EagleCompatibilityFeatures(
         prepareAllowed: prepareAllowed,
         effectsReady: effectsReady,
         dockEffectsSupportedOS: dockEffectsSupportedOS,
@@ -43,6 +44,7 @@ func check(
         wallpaperExperimentPaused: wallpaperExperimentPaused,
         canAttemptWallpaperInstallation: canAttemptWallpaperInstallation
     )
+    features.walletDiscoveryReady = walletDiscoveryReady
     precondition(features.wallpaperInstallation == wallpaper, scenario + ": wallpaper")
     precondition(features.dockEffects == effects, scenario + ": Dock effects")
     precondition(features.islandEffects == island, scenario + ": island")
@@ -116,7 +118,16 @@ check("Passcode ready without Wallet", passcodeReady: true,
       wallpaper: .requiresPrepare, effects: .requiresPrepare,
       island: .requiresPrepare, passcodeAndWallet: .requiresPrepare,
       passcode: .checksRequired)
-print("PASS: 17 read-only scenarios, including independent Island, Dock, Wallet and Passcode status")
+check("alternative Wallet read access without write access", walletDiscoveryReady: true,
+      wallpaper: .requiresPrepare, effects: .requiresPrepare,
+      island: .requiresPrepare, passcodeAndWallet: .requiresPrepare,
+      wallet: .readOnlyFiles)
+check("alternative Wallet verified independently of Prepare", prepareAllowed: false,
+      walletMutationReady: true, walletDiscoveryReady: true,
+      wallpaper: .prepareUnavailable, effects: .prepareUnavailable,
+      island: .prepareUnavailable, passcodeAndWallet: .prepareUnavailable,
+      wallet: .checksRequired)
+print("PASS: 19 read-only scenarios, including independent Island, Dock, alternative Wallet and Passcode status")
 """
 
 
@@ -126,6 +137,10 @@ def main():
     center = (repo / app_source_path("views/new/EagleCompatibilityCenterView.swift")).read_text()
     assert "passcodeReady: !simulator && passcodeAccess.isReady" in center
     assert "walletMutationReady: !simulator && walletAccess.canMutate" in center
+    assert "features.walletDiscoveryReady = !simulator && walletAccess.canDiscover" in center
+    assert "features.dockPresentation = effects.dock" in center
+    assert "features.islandPresentation = effects.island" in center
+    assert "features.auraPresentation = effects.aura" in center
     assert "status: features.passcodeThemes" in center
     assert "status: features.walletArtwork" in center
     assert "status: features.dockEffects" in center

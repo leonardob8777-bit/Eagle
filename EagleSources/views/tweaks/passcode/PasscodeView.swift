@@ -37,6 +37,10 @@ struct PasscodeView: View {
     @State private var showRestoreConfirmation = false
     @State private var styleLoadID = UUID()
     @State private var loadedStyleName: String?
+    @State private var needsApply = false
+    @State private var showVisualReloadConfirmation = false
+    @State private var reloadOptionsInFlight = false
+    @State private var visualReloadPending = false
     @ObservedObject private var styleGallery = EaglePasscodeGalleryStore.shared
     @ObservedObject private var likes = EagleLikes.shared
     @ObservedObject private var newItems = EagleNewItems.shared
@@ -175,6 +179,16 @@ struct PasscodeView: View {
                     }
                     .disabled(processing || passcodeThemeManager.isApplying)
 
+                    if visualReloadPending, access.canReloadVisualInterface {
+                        Button {
+                            showVisualReloadConfirmation = true
+                        } label: {
+                            Label(EagleLocalization.text(en: "Reload options", es: "Opciones de recarga"),
+                                  systemImage: "arrow.clockwise")
+                        }
+                        .disabled(!access.isReady || reloadOptionsInFlight || processing || passcodeThemeManager.isApplying || EaglePasscodeOperationGate.shared.isBusy)
+                    }
+
                     Divider()
 
                     Button(role: .destructive) {
@@ -275,6 +289,19 @@ struct PasscodeView: View {
                 importPassthmFile(url: url)
                 mode = .create
             }
+        }
+        .onChange(of: selectedKeys) { keys in needsApply = !keys.isEmpty }
+        .alert(EagleLocalization.text(en: "Open reload options?", es: "¿Abrir opciones de recarga?"),
+               isPresented: $showVisualReloadConfirmation) {
+            Button(EagleLocalization.text(en: "Open options", es: "Abrir opciones")) {
+                requestVisualReload()
+            }
+            Button(EagleLocalization.text(en: "Cancel", es: "Cancelar"), role: .cancel) {}
+        } message: {
+            Text(EagleLocalization.text(
+                en: "The digit image files were verified. A respring may refresh the interface and reset temporary Dock or Aura effects. Check the keypad afterwards. If it is unchanged, manually restart the iPhone completely to reload its visual cache.",
+                es: "Se verificaron los archivos de imágenes de los números. El respring puede actualizar la interfaz y restablecer efectos temporales del Dock o Aura. Comprueba el teclado después. Si no cambia, reinicia completamente el iPhone de forma manual para recargar su caché visual."
+            ))
         }
         .modifier(EagleGalleryOrder(kind: .passcode, hasThemes: !styleGallery.themes.isEmpty))
         .task {
@@ -382,7 +409,11 @@ struct PasscodeView: View {
                 .minimumScaleFactor(0.7)
             HStack {
                 Text(working ? passcodeThemeManager.message : statusMessage.hasSuffix("…") ? statusMessage
-                    : EagleLocalization.text(en: "Tap a number to replace it", es: "Toca un número para cambiarlo"))
+                    : needsApply
+                        ? EagleLocalization.text(en: "Preview ready · tap Apply style", es: "Vista previa lista · pulsa Aplicar estilo")
+                        : visualReloadPending
+                            ? EagleLocalization.text(en: "Files verified · interface reload pending", es: "Archivos verificados · falta recargar la interfaz")
+                            : EagleLocalization.text(en: "Tap a number to replace it", es: "Toca un número para cambiarlo"))
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 if working {
@@ -412,19 +443,27 @@ struct PasscodeView: View {
             if access.isReady {
                 let usesStyle = mode == .explore && style?.canInstall == true
                 let applies = mode == .create && !selectedKeys.isEmpty
+                let offersReload = mode == .create && visualReloadPending && !needsApply && access.canReloadVisualInterface
                 HStack(spacing: 8) {
-                    if usesStyle, let style {
+                    if offersReload {
                         Button {
-                            Task {
-                                await useStyle(style)
-                                // It is there to be seen, and changed, before applying it.
-                                if processing || loadedStyleName == style.displayName { mode = .create }
-                            }
+                            showVisualReloadConfirmation = true
                         } label: {
-                            Text(EagleLocalization.text(en: "Use style", es: "Usar estilo"))
+                            Text(EagleLocalization.text(en: "Reload options", es: "Opciones de recarga"))
                                 .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(EagleApplyButtonStyle(busy: styleGallery.isDownloading(style)))
+                        .buttonStyle(EagleApplyButtonStyle())
+                        .disabled(reloadOptionsInFlight || processing || passcodeThemeManager.isApplying || EaglePasscodeOperationGate.shared.isBusy)
+                    } else if usesStyle, let style {
+                        Button {
+                            // One tap from the gallery: download the style from the server
+                            // (taking the time it needs) and apply it straight away.
+                            Task { await useStyle(style, applyAfter: true) }
+                        } label: {
+                            Text(EagleLocalization.text(en: "Apply style", es: "Aplicar estilo"))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(EagleApplyButtonStyle(busy: styleGallery.isDownloading(style) || processing || passcodeThemeManager.isApplying))
                         .disabled(styleGallery.isDownloading(style) || processing || passcodeThemeManager.isApplying)
                     } else if applies {
                         Button {
@@ -445,12 +484,12 @@ struct PasscodeView: View {
                     Button {
                         showRestoreConfirmation = true
                     } label: {
-                        Text(usesStyle || applies
+                        Text(usesStyle || applies || offersReload
                             ? EagleLocalization.text(en: "Restore", es: "Restaurar")
                             : EagleLocalization.text(en: "Restore saved digit images", es: "Restaurar imágenes guardadas"))
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
-                            .frame(maxWidth: usesStyle || applies ? nil : .infinity)
+                            .frame(maxWidth: usesStyle || applies || offersReload ? nil : .infinity)
                     }
                     .buttonStyle(EagleSecondaryButtonStyle(cornerRadius: 15))
                     .disabled(processing || passcodeThemeManager.isApplying)
@@ -512,14 +551,14 @@ struct PasscodeView: View {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
-    private func useStyle(_ theme: PasscodeGalleryTheme) async {
+    private func useStyle(_ theme: PasscodeGalleryTheme, applyAfter: Bool = false) async {
         guard !processing && !passcodeThemeManager.isApplying else { return }
         let requestID = UUID()
         styleLoadID = requestID
         do {
             let url = try await styleGallery.downloadAndImport(theme)
             guard styleLoadID == requestID, !processing && !passcodeThemeManager.isApplying else { return }
-            importPassthmFile(url: url, styleName: theme.displayName)
+            importPassthmFile(url: url, styleName: theme.displayName, applyAfter: applyAfter)
         } catch {
             guard styleLoadID == requestID else { return }
             showStatus(failureMessage(error), failed: true, keepVisible: true)
@@ -536,7 +575,7 @@ struct PasscodeView: View {
         }
     }
     
-    func importPassthmFile(url: URL, styleName: String? = nil) {
+    func importPassthmFile(url: URL, styleName: String? = nil, applyAfter: Bool = false) {
         guard !processing && !passcodeThemeManager.isApplying else { return }
         styleLoadID = UUID()
         let name = styleName ?? url.deletingPathExtension().lastPathComponent
@@ -552,11 +591,22 @@ struct PasscodeView: View {
                         selectedKeys[keyId] = imageData
                     }
                     if !extractedKeys.isEmpty { loadedStyleName = name }
+                    if !extractedKeys.isEmpty { needsApply = true }
                     processing = false
+                    if applyAfter {
+                        if selectedKeys.isEmpty {
+                            showStatus(EagleLocalization.text(
+                                en: "The style could not be read.", es: "No se pudo leer el estilo."
+                            ), failed: true, keepVisible: true)
+                        } else {
+                            applyTheme()
+                        }
+                        return
+                    }
                     showStatus(EagleLocalization.text(
-                        en: "Imported \(extractedKeys.count) digits.",
-                        es: "Se importaron \(extractedKeys.count) números."
-                    ))
+                        en: "\(extractedKeys.count) digits ready in preview. Tap Apply style.",
+                        es: "\(extractedKeys.count) números listos en la vista previa. Pulsa Aplicar estilo."
+                    ), informational: true)
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -568,6 +618,8 @@ struct PasscodeView: View {
     }
     
     func applyTheme() {
+        let operationID = String(UUID().uuidString.prefix(8))
+        access.record("(eagle.passcode.visual) op=\(operationID) stage=request action=apply selected=\(selectedKeys.count) ready=\(access.isReady) recoveryOnly=\(access.isRecoveryOnly) processing=\(processing) applying=\(passcodeThemeManager.isApplying) gateBusy=\(EaglePasscodeOperationGate.shared.isBusy)")
         guard !processing && !passcodeThemeManager.isApplying && !selectedKeys.isEmpty else { return }
         styleLoadID = UUID()
         guard !access.isRecoveryOnly else {
@@ -592,6 +644,7 @@ struct PasscodeView: View {
         }
 
         let keysToApply = selectedKeys
+        visualReloadPending = false
         processing = true
         statusMessage = ""
         passcodeThemeManager.isApplying = true
@@ -606,12 +659,17 @@ struct PasscodeView: View {
                     EaglePasscodeOperationGate.shared.end(passcodeToken)
                 }
             }
+            EaglePasscodeTelephonyCache.recordInventory {
+                access.record("(eagle.passcode.visual) op=\(operationID) stage=cache.inventory \($0)")
+            }
             guard let basePath = EaglePasscodeTelephonyCache.resolve(record: access.record) else {
+                access.record("(eagle.passcode.visual) op=\(operationID) stage=rejected reason=cache-unavailable")
                 DispatchQueue.main.async {
                     showStatus(EagleLocalization.text(en: "Error: the passcode interface was not found on this device.", es: "Error: no se encontró la interfaz del código en este dispositivo."), failed: true, keepVisible: true)
                 }
                 return
             }
+            access.record("(eagle.passcode.visual) op=\(operationID) stage=cache.selected action=apply path=\(basePath)")
             guard access.acceptsCache(basePath) else {
                 DispatchQueue.main.async {
                     showStatus(EagleLocalization.text(
@@ -633,6 +691,7 @@ struct PasscodeView: View {
             }
 
             let selectedPaths = keysToApply.keys.flatMap { targets[$0] ?? [] }
+            access.record("(eagle.passcode.visual) op=\(operationID) stage=targets selected=\(keysToApply.count) files=\(selectedPaths.count)")
             guard keysToApply.keys.allSatisfy({ !(targets[$0] ?? []).isEmpty }) else {
                 DispatchQueue.main.async {
                     showStatus(EagleLocalization.text(
@@ -706,14 +765,15 @@ struct PasscodeView: View {
                 passcodeThemeManager.progress = 1.0
 
                 if failCount == 0 {
+                    needsApply = false
+                    access.record("(eagle.passcode.visual) op=\(operationID) stage=files.verified action=apply files=\(successCount) readback=matched visibleEffect=unverified")
                     passcodeThemeManager.message = EagleLocalization.text(en: "Done", es: "Listo")
-                    showStatus(access.isAlternativeSelected ? EagleLocalization.text(
-                        en: "The digit files were written and read back. Confirm their visible appearance on the device.",
-                        es: "Se escribieron y releyeron los archivos de los números. Confirma su apariencia visible en el dispositivo."
-                    ) : EagleLocalization.text(
-                        en: "The style was applied successfully.", es: "El estilo se aplicó correctamente."
+                    showStatus(EagleLocalization.text(
+                        en: "The style was applied. Lock the phone to see the new keypad.",
+                        es: "El estilo se aplicó. Bloquea el teléfono para ver el nuevo teclado."
                     ), keepVisible: true)
                 } else {
+                    access.record("(eagle.passcode.visual) op=\(operationID) stage=failed action=apply verified=\(successCount) failed=\(failCount) reloadPending=0")
                     passcodeThemeManager.message = EagleLocalization.text(en: "Finished with errors", es: "Terminado con errores")
                     showStatus(EagleLocalization.text(
                         en: "Error: \(successCount) files were applied and \(failCount) failed.\n\n\(errors.joined(separator: "\n"))",
@@ -725,6 +785,8 @@ struct PasscodeView: View {
     }
 
     func restoreTheme() {
+        let operationID = String(UUID().uuidString.prefix(8))
+        access.record("(eagle.passcode.visual) op=\(operationID) stage=request action=restore ready=\(access.isReady) processing=\(processing) applying=\(passcodeThemeManager.isApplying) gateBusy=\(EaglePasscodeOperationGate.shared.isBusy)")
         guard !processing && !passcodeThemeManager.isApplying else { return }
         styleLoadID = UUID()
         guard access.isReady else {
@@ -741,6 +803,7 @@ struct PasscodeView: View {
             return
         }
         processing = true
+        visualReloadPending = false
         statusMessage = ""
         passcodeThemeManager.isApplying = true
         passcodeThemeManager.progress = 0
@@ -754,12 +817,17 @@ struct PasscodeView: View {
                     EaglePasscodeOperationGate.shared.end(passcodeToken)
                 }
             }
+            EaglePasscodeTelephonyCache.recordInventory {
+                access.record("(eagle.passcode.visual) op=\(operationID) stage=cache.inventory \($0)")
+            }
             guard let basePath = access.restoreCachePath(record: access.record) else {
+                access.record("(eagle.passcode.visual) op=\(operationID) stage=rejected reason=restore-cache-unavailable")
                 DispatchQueue.main.async {
                     showStatus(EagleLocalization.text(en: "Error: the passcode interface was not found on this device.", es: "Error: no se encontró la interfaz del código en este dispositivo."), failed: true, keepVisible: true)
                 }
                 return
             }
+            access.record("(eagle.passcode.visual) op=\(operationID) stage=cache.selected action=restore path=\(basePath)")
             guard access.acceptsCache(basePath, forRestore: true) else {
                 DispatchQueue.main.async {
                     showStatus(EagleLocalization.text(
@@ -789,22 +857,26 @@ struct PasscodeView: View {
                 verifiedTargets = nil
             }
             do {
+                var restoredCount = 0
                 try passcodeThemeManager.restoreAll(basePath: basePath, verifiedTargets: verifiedTargets) { msg in
+                    if msg.hasPrefix("restored ") { restoredCount += 1 }
                     access.record(msg)
                 }
+                let verifiedRestoreCount = restoredCount
                 DispatchQueue.main.async {
                     access.finishRecoveryIfComplete()
                     passcodeThemeManager.progress = 1
                     selectedKeys.removeAll()
                     loadedStyleName = nil
-                    showStatus(access.isAlternativeSelected ? EagleLocalization.text(
-                        en: "The saved digit files were restored and read back. Confirm their visible appearance on the device.",
-                        es: "Se restauraron y releyeron los archivos guardados de los números. Confirma su apariencia visible en el dispositivo."
-                    ) : EagleLocalization.text(
-                        en: "Saved digit images restored.", es: "Se restauraron las imágenes guardadas de los números."
+                    needsApply = false
+                    access.record("(eagle.passcode.visual) op=\(operationID) stage=files.verified action=restore files=\(verifiedRestoreCount) readback=matched visibleEffect=unverified")
+                    showStatus(EagleLocalization.text(
+                        en: "Saved digit images restored. Lock the phone to see the keypad.",
+                        es: "Se restauraron las imágenes guardadas. Bloquea el teléfono para ver el teclado."
                     ), keepVisible: true)
                 }
             } catch {
+                access.record("(eagle.passcode.visual) op=\(operationID) stage=failed action=restore reloadPending=0")
                 DispatchQueue.main.async {
                     showStatus(failureMessage(error), failed: true, keepVisible: true)
                 }
@@ -836,11 +908,33 @@ struct PasscodeView: View {
     }
 #endif
 
-    private func showStatus(_ message: String, failed: Bool = false, keepVisible: Bool = false) {
+    private func requestVisualReload() {
+        guard visualReloadPending, !reloadOptionsInFlight, !processing, !passcodeThemeManager.isApplying,
+              !EaglePasscodeOperationGate.shared.isBusy, access.isReady else { return }
+        let operationID = String(UUID().uuidString.prefix(8))
+        reloadOptionsInFlight = true
+        guard access.requestVisualReload(operationID: operationID) else {
+            reloadOptionsInFlight = false
+            return
+        }
+        // The shared action presents a menu. Opening or cancelling that menu
+        // does not verify a reload or consume the pending visual check.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) {
+            reloadOptionsInFlight = false
+        }
+    }
+
+    private func showStatus(_ message: String, failed: Bool = false, keepVisible: Bool = false,
+                            informational: Bool = false) {
         statusIsError = failed
         if !message.isEmpty && !message.hasSuffix("…") {
             let firstLine = message.components(separatedBy: "\n").first ?? message
-            EagleNotifications.shared.result(!failed, title: EagleLocalization.text(en: "Passcode", es: "Código"), message: firstLine)
+            if informational && !failed {
+                EagleNotifications.shared.show(title: EagleLocalization.text(en: "Passcode", es: "Código"),
+                                               message: firstLine, kind: .information)
+            } else {
+                EagleNotifications.shared.result(!failed, title: EagleLocalization.text(en: "Passcode", es: "Código"), message: firstLine)
+            }
         }
         // Notify on every result, including the same message twice. Keep restore
         // results and detailed failures visible until the next operation.

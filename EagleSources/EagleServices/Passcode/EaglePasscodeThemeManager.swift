@@ -746,17 +746,31 @@ final class EaglePasscodeThemeManager: ObservableObject {
         // Compare Eagle and inherited Lara backups only for this exact cache
         // layout. A missing target with either original backup makes a
         // complete restore impossible and must be reported before changing
-        // any other digit. Unrelated historical layouts remain untouched.
+        // any other digit. Only a known retired mask-bold with an exact
+        // counterpart in a complete current white layout may be left archived.
+        // Unrelated historical layouts remain untouched.
         let prefix = backupURLFor(targetPath: basePath + "/").lastPathComponent
         let targetNames = Set(currentTargets.map { backupURLFor(targetPath: $0).lastPathComponent })
-        for directory in [backupLocations.currentDirectory, backupLocations.legacyDirectory]
+        let retiredMaskBoldPaths = EaglePasscodeDigitFilename.retiredMaskBoldPaths(currentTargets: currentTargets)
+        let retiredMaskBoldNames = Set(retiredMaskBoldPaths.map { backupURLFor(targetPath: $0).lastPathComponent })
+        for (store, directory) in [("eagle", backupLocations.currentDirectory),
+                                   ("inherited", backupLocations.legacyDirectory)]
             where fm.fileExists(atPath: directory.path) {
             let backupNames = try fm.contentsOfDirectory(atPath: directory.path)
             let missingTargets = backupNames.filter { name in
                 name.hasPrefix(prefix) &&
                     name.lowercased().hasSuffix(".png") &&
                     EaglePasscodeDigitFilename.digit(in: name) != nil &&
-                    !targetNames.contains(name)
+                    !targetNames.contains(name) && !retiredMaskBoldNames.contains(name)
+            }
+            if let logmsg {
+                let retiredCount = backupNames.filter { retiredMaskBoldNames.contains($0) }.count
+                let names = missingTargets.sorted().prefix(16).map {
+                    String($0.dropFirst(prefix.count).prefix(160))
+                }
+                let namesJSON = (try? JSONSerialization.data(withJSONObject: names))
+                    .flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+                logmsg("(eagle.passcode.restore-layout) store=\(store) retiredKnown=\(retiredCount) missingUnknown=\(missingTargets.count) names=\(namesJSON)")
             }
             guard missingTargets.isEmpty else {
                 throw NSError(domain: "PasscodeTheme", code: 10, userInfo: [
@@ -773,8 +787,9 @@ final class EaglePasscodeThemeManager: ObservableObject {
         let cachePrefix = basePath.hasSuffix("/") ? basePath : basePath + "/"
         guard let appliedPaths = previouslyAppliedPaths(),
               appliedPaths.filter({ $0.hasPrefix(cachePrefix) }).sorted().allSatisfy({
-                  currentTargets.contains($0) &&
-                      (hasBackup(targetPath: $0) || backupIfNeeded(targetPath: $0))
+                  retiredMaskBoldPaths.contains($0) ||
+                      (currentTargets.contains($0) &&
+                       (hasBackup(targetPath: $0) || backupIfNeeded(targetPath: $0)))
               }) else {
             throw NSError(domain: "PasscodeTheme", code: 4, userInfo: [
                 NSLocalizedDescriptionKey: EagleLocalization.text(
@@ -904,6 +919,13 @@ final class EaglePasscodeThemeManager: ObservableObject {
                     es: "No se pudo aplicar ni recuperar el número. Se conserva su copia guardada; usa Restaurar para reintentar la recuperación."
                 )
             throw NSError(domain: "PasscodeTheme", code: 2, userInfo: [NSLocalizedDescriptionKey: detail])
+        }
+        let filename = (targetPath as NSString).lastPathComponent.lowercased()
+        if EaglePasscodeDigitFilename.digit(in: targetPath) == "0",
+           filename.hasSuffix("--white.png") || filename.hasSuffix("--white-bold.png") {
+            EaglePasscodeImageDiagnostics.verifiedApplyLines(
+                original: original, currentBefore: previous, selected: data
+            ).forEach { globallogger.log($0) }
         }
     }
 

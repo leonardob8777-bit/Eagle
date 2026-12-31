@@ -78,6 +78,56 @@ enum EagleSupportSnapshot {
     /// Captures app-owned readiness without entering the native engine or
     /// opening a SpringBoard session. This is useful after a failed Prepare.
     @MainActor
+    static func effectPresentation(
+        manager: EagleAccessManager,
+        version: OperatingSystemVersion,
+        simulator: Bool,
+        support: EagleSupportAssessment? = nil,
+        modelIdentifier: String,
+        systemBuild: String? = nil
+    ) -> EagleSpringBoardEffectPresentation {
+        let context = EagleAccessContext(
+            version: version, machine: modelIdentifier,
+            systemBuild: systemBuild ?? sysctlString("kern.osversion")
+        )
+        let route = EagleAccessComposition.select(for: context)
+        let registered: (any EaglePrepareEngine)? = route.flatMap { route in
+            route.scope == .fullPrepare ? EaglePrepareEngineRegistry.make(for: route) : nil
+        }
+        let legacyAllowed = (support ?? eagleSupportAssessment(
+            version: version, machine: modelIdentifier, systemBuild: context.systemBuild
+        )).allowsPrepare
+        let hardware = EagleDynamicIslandCompatibility.classify(
+            runtimeMachine: modelIdentifier, modelIdentifier: modelIdentifier,
+            isSimulator: simulator
+        ).availability
+        let islandHardware: EagleSpringBoardEffectPresentation.IslandHardware
+        switch hardware {
+        case .supported: islandHardware = .supported
+        case .unsupported: islandHardware = .absent
+        case .unknown: islandHardware = .unknown
+        }
+        return EagleSpringBoardEffectPresentation(
+            simulator: simulator,
+            compatibilityChecking: EaglePrepareAvailability.shared.isChecking,
+            compatibilityUnverified: EaglePrepareAvailability.shared.canRetryMetadata,
+            selectedRendererAvailable: registered.map { $0 is any EagleSpringBoardAuraAccess } ?? false,
+            legacyPrepareAllowed: legacyAllowed && registered != nil && route?.engineID == "darksword",
+            preparedRendererReady: manager.preparedSpringBoardAuraAccess != nil &&
+                manager.hasOffsets && manager.vfsready && manager.sbxready,
+            legacyAccessReady: manager.dsready && manager.preparedEngineIdentifier == "darksword",
+            remoteSafetyLocked: manager.rcSafetyLocked,
+            legacyDockSupported: EagleSpringBoardEffectIdentity.supportsRenderer(
+                version, surface: .dock, modelIdentifier: modelIdentifier),
+            legacyIslandSupported: EagleSpringBoardEffectIdentity.supportsRenderer(
+                version, surface: .island, modelIdentifier: modelIdentifier),
+            islandHardware: islandHardware,
+            nativeIntegrationPending: route?.engineID == "terminus" ||
+                (route == nil && EagleTerminusProfile.resolve(for: context) != nil)
+        )
+    }
+
+    @MainActor
     static func runtimeText(
         manager: EagleAccessManager,
         version: OperatingSystemVersion,
@@ -97,12 +147,9 @@ enum EagleSupportSnapshot {
         } else {
             prepareStage = "not attempted in this app session"
         }
-        let rendererBlock: String?
-        let route = EagleAccessComposition.select(for: EagleAccessContext(
-            version: version,
-            machine: modelIdentifier,
-            systemBuild: sysctlString("kern.osversion")
-        ))
+        let effects = effectPresentation(
+            manager: manager, version: version, simulator: simulator,
+            support: support, modelIdentifier: modelIdentifier)
         let islandEvidence = terminusIslandEvidence(
             version: version,
             machine: modelIdentifier,
@@ -113,30 +160,8 @@ enum EagleSupportSnapshot {
                 isSimulator: simulator
             ).availability
         )
-        if simulator {
-            rendererBlock = "blocked [simulator]"
-        } else if route?.engineID == EagleTerminusKernelRoute.engineID {
-            rendererBlock = "blocked [Terminus SpringBoard renderer not connected]"
-        } else if route?.engineID == EagleLaraKernelRoute.engineID {
-            rendererBlock = "blocked [Lara SpringBoard renderer not implemented]"
-        } else if !(support ?? eagleSupportAssessment()).allowsPrepare {
-            rendererBlock = "blocked [Prepare admission]"
-        } else {
-            rendererBlock = nil
-        }
-        let admittedText = version.majorVersion == 16
-            ? "candidate admitted; live host and visible effect not checked"
-            : "version admitted; live host and effect not checked"
-        let dockRenderer = rendererBlock ?? (
-            EagleSpringBoardEffectIdentity.supportsRenderer(
-                version, surface: .dock, modelIdentifier: modelIdentifier
-            ) ? admittedText : "blocked [Dock renderer]"
-        )
-        let islandRenderer = rendererBlock ?? (
-            EagleSpringBoardEffectIdentity.supportsRenderer(
-                version, surface: .island, modelIdentifier: modelIdentifier
-            ) ? admittedText : "blocked [Island renderer]"
-        )
+        let dockRenderer = effects.diagnosticText(for: effects.dock)
+        let islandRenderer = effects.diagnosticText(for: effects.island)
         return ([
             "Selected access route: \(accessRouteText(version: version, machine: modelIdentifier, systemBuild: sysctlString("kern.osversion")))",
             "Prepare stage: \(prepareStage)",
@@ -188,36 +213,17 @@ enum EagleSupportSnapshot {
             systemBuild: systemBuild == "unknown" ? nil : systemBuild,
             hardware: island.availability
         )
-        let rendererBlock: String?
-        if island.isSimulator {
-            rendererBlock = "blocked [simulator]"
-        } else if accessRoute.hasPrefix("terminus:") {
-            rendererBlock = "blocked [Terminus SpringBoard renderer not connected]"
-        } else if accessRoute.hasPrefix("lara:") {
-            rendererBlock = "blocked [Lara SpringBoard renderer not implemented]"
-        } else if !support.allowsPrepare {
-            rendererBlock = "blocked [Prepare admission]"
-        } else {
-            rendererBlock = nil
-        }
-        let admittedText = operatingSystem.majorVersion == 16
-            ? "candidate admitted; live host and visible effect not checked"
-            : "version admitted; live host and effect not checked"
-        let dockRenderer = rendererBlock ?? (
-            EagleSpringBoardEffectIdentity.supportsRenderer(
-                operatingSystem, surface: .dock, modelIdentifier: island.modelIdentifier
-            ) ? admittedText : "blocked [Dock renderer]"
-        )
-        let islandRenderer = rendererBlock ?? (
-            EagleSpringBoardEffectIdentity.supportsRenderer(
-                operatingSystem, surface: .island, modelIdentifier: island.modelIdentifier
-            ) ? admittedText : "blocked [Island renderer]"
-        )
+        let effects = effectPresentation(
+            manager: .shared, version: operatingSystem, simulator: island.isSimulator,
+            support: support, modelIdentifier: island.modelIdentifier, systemBuild: systemBuild)
+        let dockRenderer = effects.diagnosticText(for: effects.dock)
+        let islandRenderer = effects.diagnosticText(for: effects.island)
 
         return ([
             "Eagle Support Snapshot",
             "App: Eagle \(version) (\(build))",
-            "Executable UUID (binary only): \(EagleExecutableIdentity.currentUUID)",
+            "Eagle module UUID (binary only): \(EagleExecutableIdentity.currentUUID)",
+            "Host executable UUID (binary only): \(EagleExecutableIdentity.hostUUID)",
             "Device: \(island.displayModel)",
             "iOS: \(systemVersion) (\(systemBuild))",
             "Selected access route: \(accessRoute)",

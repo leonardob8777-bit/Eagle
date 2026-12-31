@@ -20,4 +20,23 @@ nonisolated enum EaglePasscodeDigitFilename {
         }
         return nil
     }
+
+    /// Recognize only the complete current English white layout observed by
+    /// the file-based cache route. These paths are comparison keys, never new
+    /// write targets. Another locale, white-bold, mixed or incomplete layout
+    /// does not authorize ignoring a missing saved variant.
+    static func retiredMaskBoldPaths(currentTargets: [String]) -> Set<String> {
+        guard currentTargets.count == 10, Set(currentTargets).count == 10,
+              let first = currentTargets.first else { return [] }
+        let parent = (first as NSString).deletingLastPathComponent
+        let legends = ["", "", "A B C", "D E F", "G H I", "J K L",
+                       "M N O", "P Q R S", "T U V", "W X Y Z"]
+        let expected = Set((0...9).map { digit in
+            parent + "/en-\(digit)-\(legends[digit])--white.png"
+        })
+        guard Set(currentTargets) == expected else { return [] }
+        return Set(currentTargets.map { path in
+            String(path.dropLast("--white.png".count)) + "--mask-bold.png"
+        })
+    }
 }

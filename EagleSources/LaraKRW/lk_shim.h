@@ -21,6 +21,14 @@ int lk_selftest(void);             // prueba lectura/escritura/restauracion
 int lk_prepare_selftest(void);     // prueba VFS (leer/escribir) + escape de sandbox
 int lk_rc_selftest(void);          // prueba RemoteCall: llamada remota a otro proceso
 void lk_fini(void);                // cierra la sesion
+
+// Ciclo de vida del socket-carrier KRKW. Cierra el carrier antes de que iOS
+// mate la app por force-quit (el switcher no corre atexit), y lo rearma al
+// volver a primer plano. Ambas son seguras sin sesion: suspend es no-op si no
+// hay carrier activo; resume devuelve <0 si no hay R/W de kernel. No cierran la
+// sesion (gCtx se conserva), solo el socket, para poder rearmar sin re-Preparar.
+void lk_suspend_carrier(void);     // llamar en didEnterBackground, ya inactivo
+int  lk_resume_carrier(void);      // llamar en didBecomeActive; <0 si no hay sesion
 uint64_t lk_kbase_get(void);     // base del kernel, o 0 si no esta listo
 
 // --- Proveedor de efectos de SpringBoard por lara (RemoteCall) --------------
@@ -63,6 +71,15 @@ int  lk_sb_apply_icon_neon(int style, int palette, int intensity,
                            int red, int green, int blue, int shadowPercent);
 // Color del texto (etiqueta) de los iconos; enabled 0/1.
 int  lk_sb_apply_label_color(int red, int green, int blue, int enabled);
+// Capacidad estandar del Dock: 4...6. 0 verificado; -100 sin sesion; -101 fuera de rango.
+int  lk_sb_apply_dock_capacity(int count);
+// Lectura explicita: estado >= 0, no significa soporte de Island separada.
+int  lk_sb_inspect_island_cutouts(void);
+// Lectura explicita del fondo del Dock; no aplica cambios ni acredita soporte.
+int  lk_sb_inspect_dock_background(void);
+// Propiedad de fondo nativo: superficie 0 Island/1 Dock; hidden 0/1.
+// 0 verificado, -100 sin sesion, -101 argumentos invalidos; no es bitmask.
+int  lk_sb_set_native_background_hidden(int surface, int hidden);
 
 // Superficie de Prepare: nombres propios y tipos propios, sin importar los
 // headers crudos de lara (ni su prefijo) al bridging header de Swift.

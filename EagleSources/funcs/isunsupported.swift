@@ -133,7 +133,10 @@ enum EaglePrepareExecutionRoute: String, Equatable {
     }
 }
 
-nonisolated func devicemachine() -> String {
+/// The same for as long as Eagle is open, and every screen asks for it many times while it comes in.
+nonisolated func devicemachine() -> String { eagleMachine }
+
+nonisolated private let eagleMachine: String = {
     var sysinfo = utsname()
     uname(&sysinfo)
 
@@ -142,7 +145,7 @@ nonisolated func devicemachine() -> String {
         guard let value = element.value as? Int8, value != 0 else { return identifier }
         return identifier + String(UnicodeScalar(UInt8(value)))
     }
-}
+}()
 
 func hasmie(machine: String) -> Bool {
     // iPad17,* is the M5 family. Keep it outside Prepare just as the

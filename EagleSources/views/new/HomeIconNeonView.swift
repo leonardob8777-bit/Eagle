@@ -349,9 +349,10 @@ struct HomeIconNeonView: View {
                         EagleStageAppIcon(app: app, size: 60)
                             .overlay {
                                 if selectedStyle == .outline {
-                                    RoundedRectangle(cornerRadius: 17, style: .continuous)
-                                        .stroke(selectedDisplayColor, lineWidth: 1.85)
-                                        .padding(-2)
+                                    let outline = EagleIconOutlineGeometryMake(CGSize(width: 60, height: 60), 2)
+                                    RoundedRectangle(cornerRadius: outline.outerCornerRadius, style: .continuous)
+                                        .strokeBorder(selectedDisplayColor, lineWidth: outline.borderWidth)
+                                        .padding(-outline.outset)
                                 }
                             }
                             // As one piece: only the icon's outline casts light, not the drawing inside it.
@@ -432,7 +433,8 @@ struct HomeIconNeonView: View {
 
             HStack(spacing: 18) {
                 ForEach(0..<4, id: \.self) { index in
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    let outline = EagleIconOutlineGeometryMake(CGSize(width: 46, height: 46), 2)
+                    RoundedRectangle(cornerRadius: selectedStyle == .outline ? outline.baseCornerRadius : 12, style: .continuous)
                         .fill(
                             LinearGradient(
                                 colors: [
@@ -456,12 +458,12 @@ struct HomeIconNeonView: View {
                         )
                         .overlay {
                             if selectedStyle == .outline {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .stroke(
+                                RoundedRectangle(cornerRadius: outline.outerCornerRadius, style: .continuous)
+                                    .strokeBorder(
                                         selectedDisplayColor,
-                                        lineWidth: 1.85 * (46.0 / 60)
+                                        lineWidth: outline.borderWidth
                                     )
-                                    .padding(-2)
+                                    .padding(-outline.outset)
                             }
                         }
                 }
@@ -768,7 +770,19 @@ struct HomeIconNeonView: View {
         if activePageCount == 0, activePaletteRaw != 0 {
             activePageCount = 1
         }
-        let currentPID = EagleHomeAppearanceAccess.currentSpringBoardPID()
+        // Looked up while the screen slides in: on the main thread it would hold it.
+        let savedPID = activeSpringBoardPID
+        DispatchQueue.global(qos: .userInitiated).async {
+            let currentPID = EagleHomeAppearanceAccess.currentSpringBoardPID()
+            DispatchQueue.main.async {
+                // Something applied in the meantime has already left its own state.
+                guard !isApplying, hasRecordedEffect, activeSpringBoardPID == savedPID else { return }
+                reconcileState(currentPID: currentPID)
+            }
+        }
+    }
+
+    private func reconcileState(currentPID: Int32) {
         guard currentPID > 0 else {
             cleanupRequired = true
             return

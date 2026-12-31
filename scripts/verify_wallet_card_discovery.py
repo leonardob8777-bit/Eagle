@@ -9,7 +9,7 @@ from eagle_project_paths import app_source_path
 root = Path(__file__).resolve().parents[1]
 view = (root / app_source_path("views/tweaks/CardView.swift")).read_text()
 legacy = (root / app_source_path("views/tweaks/TweaksView.swift")).read_text()
-assert "let scanCards = access.scanCards" in view
+assert "let scanCards = context.scanCards" in view
 assert "let result = scanCards()" in view
 assert "self.cardScanStatus = result.status" in view
 assert "case .unreadable:" in view and "case .unknownLayout:" in view
@@ -109,6 +109,83 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
         require(childResult.cards.isEmpty && childResult.status == .unreadable,
                 "An unreadable card bundle cannot be called an empty collection")
 
+        // This is the production schema with synthetic directory metadata.
+        // No real Wallet directory or card file is accessed through a service.
+        let remoteRoot = base.appendingPathComponent("sandbox-hidden-cards").path
+        let remoteCard = remoteRoot + "/SyntheticCard.pkpass"
+        var fallbackCalls = 0
+        let fallbackListing: (String) throws -> [String] = { path in
+            fallbackCalls += 1
+            if path == remoteRoot { return ["SyntheticCard.pkpass"] }
+            if path == remoteCard { return ["cardBackground@2x.png"] }
+            throw NSError(domain: NSPOSIXErrorDomain, code: 2)
+        }
+        let remoteResult = EagleWalletCardDiscovery(
+            roots: [remoteRoot], passDirectories: [],
+            fallbackListEntries: fallbackListing
+        ).scanDetailed()
+        require(remoteResult.status == .found && remoteResult.cards.count == 1 &&
+                remoteResult.cards[0].imgpath == remoteCard + "/cardBackground@2x.png" &&
+                fallbackCalls == 2,
+                "Existing metadata reader discovers the same supported schema when local paths are absent")
+        fallbackCalls = 0
+        let localFirst = EagleWalletCardDiscovery(
+            roots: [direct.path], passDirectories: [],
+            fallbackListEntries: fallbackListing
+        ).scanDetailed()
+        require(localFirst.status == .found && fallbackCalls == 0,
+                "A readable local layout never invokes the fallback service")
+        let deniedFallback = EagleWalletCardDiscovery(
+            roots: [remoteRoot], passDirectories: [],
+            listEntries: { _ in
+                throw NSError(domain: NSCocoaErrorDomain, code: NSFileReadNoPermissionError)
+            },
+            fallbackListEntries: fallbackListing
+        ).scanDetailed()
+        require(deniedFallback.status == .found,
+                "The existing metadata service may resolve a local sandbox denial")
+        let unavailableFallback = EagleWalletCardDiscovery(
+            roots: [remoteRoot], passDirectories: [],
+            fallbackListEntries: { _ in
+                throw NSError(domain: NSCocoaErrorDomain, code: NSFileReadNoPermissionError)
+            }
+        ).scanDetailed()
+        require(unavailableFallback.status == .unreadable && unavailableFallback.cards.isEmpty,
+                "Unavailable or stale fallback cannot imply a recognized layout")
+        let unknownFallback = EagleWalletCardDiscovery(
+            roots: [remoteRoot], passDirectories: [],
+            fallbackListEntries: { path in
+                if path == remoteRoot { return ["SyntheticCard.pkpass"] }
+                if path == remoteCard { return ["unsupported.png"] }
+                throw NSError(domain: NSPOSIXErrorDomain, code: 2)
+            }
+        ).scanDetailed()
+        require(unknownFallback.status == .unknownLayout && unknownFallback.cards.isEmpty,
+                "Fallback cannot guess new artwork filenames or schemas")
+        var visitedEscapedPath = false
+        let invalidEntry = EagleWalletCardDiscovery(
+            roots: [remoteRoot], passDirectories: [],
+            fallbackListEntries: { path in
+                if path == remoteRoot { return ["../../outside", "SyntheticCard.pkpass"] }
+                visitedEscapedPath = true
+                return ["cardBackground@2x.png"]
+            }
+        ).scanDetailed()
+        require(invalidEntry.status == .unknownLayout && invalidEntry.cards.isEmpty && !visitedEscapedPath,
+                "A service directory entry must be a single name and cannot expand discovery paths")
+        var visitedDotComponent = false
+        let dotEntries = EagleWalletCardDiscovery(
+            roots: [remoteRoot], passDirectories: [],
+            fallbackListEntries: { path in
+                if path == remoteRoot { return [".", "..", "SyntheticCard.pkpass"] }
+                if path == remoteCard { return [".", "..", "cardBackground@2x.png"] }
+                visitedDotComponent = true
+                throw NSError(domain: NSPOSIXErrorDomain, code: 2)
+            }
+        ).scanDetailed()
+        require(dotEntries.status == .found && dotEntries.cards.count == 1 && !visitedDotComponent,
+                "Dot components are excluded before traversal while valid directory entries remain supported")
+
         require(EagleWalletCardDiscovery.pathVariants(for: "/var/mobile/example") ==
                 ["/var/mobile/example", "/private/var/mobile/example"], "Var alias order")
         require(EagleWalletCardDiscovery.pathVariants(for: "/private/var/mobile/example") ==
@@ -117,7 +194,7 @@ func require(_ condition: Bool, _ message: String) { precondition(condition, mes
                 "Unrelated path unchanged")
         require(try Data(contentsOf: card.appendingPathComponent("cardBackground@2x.png")) == bytes,
                 "Discovery must not write card files")
-        print("PASS: found, verified empty, unreadable and unknown Wallet layouts; legacy API and read-only files")
+        print("PASS: local-first metadata fallback, supported schema, unavailable/stale rejection, bounded names; legacy discovery and read-only files")
     }
 }
 '''

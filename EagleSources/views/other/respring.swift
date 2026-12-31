@@ -54,6 +54,14 @@ let respringdoc = """
 """
 
 struct respringview: UIViewRepresentable {
+    final class Coordinator {
+        var loaded = false
+    }
+
+    func makeCoordinator() -> Coordinator {
+        return Coordinator()
+    }
+
     func makeUIView(context: Context) -> WKWebView {
         let ww = WKWebView()
         WKWebpagePreferences().allowsContentJavaScript = true
@@ -61,6 +69,9 @@ struct respringview: UIViewRepresentable {
     }
 
     func updateUIView(_ ww: WKWebView, context: Context) {
-        ww.loadHTMLString(respringdoc, baseURL: nil)
+        if !context.coordinator.loaded {
+            context.coordinator.loaded = true
+            ww.loadHTMLString(respringdoc, baseURL: nil)
+        }
     }
 }

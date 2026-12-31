@@ -86,16 +86,20 @@ uint64_t vn_childvnode(uint64_t vnode, const char* child_filename, uint64_t blac
     uint64_t vp_namecache = ds_kread64(vnode + off_vnode_v_ncchildren_tqh_first);
     if(vp_namecache == 0)   return -1;
     
-    while(1) {
-        if(vp_namecache == 0)   break;
+    uint64_t prev = 0;
+    for (int iter = 0; iter < 4096; iter++) {
+        if(vp_namecache == 0 || !ds_isvalid(vp_namecache) || vp_namecache == prev) break;
+        prev = vp_namecache;
         vnode = ds_kread64(vp_namecache + off_namecache_nc_vp);
-        if(vnode != 0) {
+        if(ds_isvalid(vnode)) {
             char* vp_name = vn_vname(vnode);
-            if(strcmp(vp_name, child_filename) == 0 && ds_kread64(vnode + off_vnode_v_data) != blacklist_vdata) {
+            if(vp_name && strcmp(vp_name, child_filename) == 0 && ds_kread64(vnode + off_vnode_v_data) != blacklist_vdata) {
                 return vnode;
             }
         }
-        vp_namecache = ds_kread64(vp_namecache + off_namecache_nc_child_tqe_next);
+        uint64_t next = ds_kread64(vp_namecache + off_namecache_nc_child_tqe_next);
+        if (next == vp_namecache) break;
+        vp_namecache = next;
     }
     
     return -1;

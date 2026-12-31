@@ -80,35 +80,11 @@ def expected_source():
 
 
 def project_battery_extension(source):
-    """Project only the optional fourth tab; legacy actions remain pinned."""
-    battery = declaration(source, 'var batteryCompactLink:')
-    assert battery == '''var batteryCompactLink: some View {
-        Button {
-            writeEditingIcons(false)
-            writeEditingBattery?(true)
-        } label: {
-            tile(title: localizedText("Battery", "Batería"), selected: readEditingBattery?() ?? false)
-        }
-        .buttonStyle(EaglePressableStyle(kind: .card))
-        .disabled(operationInProgress())
-        .accessibilityLabel(localizedText("Battery appearance", "Apariencia de batería"))
-    }''', 'Battery actions, state reads or accessibility changed'
-    assert source.count('Button {\n            writeEditingBattery?(false)\n            writeEditingIcons(') == 2
-    source = replace_once(source,
+    """The retired Battery editor must not add any picker state or action."""
+    assert "Battery" not in source and "battery" not in source, "Retired Battery route returned"
+    return replace_once(source,
         '/// Aura surface navigation; state, storage and hardware checks stay with the screen.',
         '/// Existing Island/Dock/Icons navigation UI; state, storage and hardware checks stay with the screen.')
-    source = replace_once(source, '    var readEditingBattery: (() -> Bool)? = nil\n', '')
-    source = replace_once(source, '    var writeEditingBattery: ((Bool) -> Void)? = nil\n', '')
-    source = replace_once(source, '''            if writeEditingBattery != nil {
-                batteryCompactLink
-            }
-''', '')
-    source = replace_once(source,
-        '!readEditingIcons() && !(readEditingBattery?() ?? false) && readTarget() == target',
-        '!readEditingIcons() && readTarget() == target')
-    assert source.count('            writeEditingBattery?(false)\n') == 2
-    source = source.replace('            writeEditingBattery?(false)\n', '')
-    return replace_once(source, '\n\n    ' + battery, '')
 
 
 def project_visual_picker(source):
@@ -150,7 +126,7 @@ def recording_battery_source(source):
         return Text(title)
     }'''
     source = replace_once(source, tile, replacement)
-    assert source.count('.buttonStyle(EaglePressableStyle(kind: .card))') == 3
+    assert source.count('.buttonStyle(EaglePressableStyle(kind: .card))') == 2
     source = source.replace('.buttonStyle(EaglePressableStyle(kind: .card))', '.buttonStyle(.plain)')
     return replace_once(source, 'import SwiftUI\n', '')
 
@@ -177,7 +153,7 @@ def main():
         (0, "modeTitle: { mode(for: $0).title }", "modeTitle: { _ in mode(for: .dock).title }"),
         (1, "writeEditingIcons(false)\n            writeTarget(target)", "writeTarget(target)\n            writeEditingIcons(false)"),
         (1, "target != .island || islandAvailable()", "target == .island || islandAvailable()"),
-        (1, "!readEditingIcons() && !(readEditingBattery?() ?? false) && readTarget() == target", "readTarget() == target && !readEditingIcons()"),
+        (1, "!readEditingIcons() && readTarget() == target", "readTarget() == target && !readEditingIcons()"),
         (1, "writeEditingIcons(true)", "writeEditingIcons(false)"),
         (1, "? 1 : 0.64", "? 1 : 0.5"),
         (1, ".frame(height: 52)", ".frame(height: 48)"),
@@ -185,10 +161,6 @@ def main():
         (1, '"Island" : target.title', '"Dock" : target.title'),
         (1, "operationInProgress() || !isHardwareAvailable", "operationInProgress()"),
         (1, '"Icons", "Iconos"', '"Iconos", "Icons"'),
-        (1, "writeEditingBattery?(false)", "writeEditingBattery?(true)"),
-        (1, "writeEditingBattery?(false)\n            writeEditingIcons(false)", "writeEditingIcons(false)\n            writeEditingBattery?(false)"),
-        (1, "writeEditingIcons(false)\n            writeEditingBattery?(true)", "writeEditingBattery?(true)\n            writeEditingIcons(false)"),
-        (1, "if writeEditingBattery != nil", "if readEditingBattery != nil"),
     ]
     for index, before, after in mutations:
         values = [view, source]
