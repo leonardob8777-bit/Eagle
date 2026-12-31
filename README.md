@@ -7,7 +7,7 @@
   <a href="https://github.com/leonardob8777-bit/Eagle/releases">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/badges/stats-dark.svg">
-      <img src="docs/badges/stats-light.svg" alt="Eagle v2.0: 4,892 IPA downloads, 91 GitHub stars, AGPL-3.0 license" width="720">
+      <img src="docs/badges/stats-light.svg" alt="Eagle v2.0: 4,906 IPA downloads, 92 GitHub stars, AGPL-3.0 license" width="720">
     </picture>
   </a>
 
